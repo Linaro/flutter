@@ -14,7 +14,11 @@
 #include "third_party/skia/include/core/SkColorType.h"
 #include "third_party/skia/include/core/SkImageInfo.h"
 #include "third_party/skia/include/core/SkStream.h"
+#if defined(__OHOS__)
+#include <zlib.h>  // For crc32
+#else
 #include "third_party/zlib/zlib.h"  // For crc32
+#endif
 
 namespace flutter {
 

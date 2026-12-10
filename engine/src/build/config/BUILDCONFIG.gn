@@ -45,6 +45,8 @@ if (target_cpu == "") {
     # This allows us to not have to specify both target_os and target_cpu
     # on the command line.
     target_cpu = "arm"
+  } else if (target_os == "ohos") {
+    target_cpu = "arm64"
   } else {
     target_cpu = host_cpu
   }
@@ -207,6 +209,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = false
   is_win = true
   is_wasm = false
@@ -219,6 +222,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = true
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -231,6 +235,20 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
+  is_posix = true
+  is_win = false
+  is_wasm = false
+  is_qnx = false
+} else if (current_os == "ohos") {
+  is_android = false
+  is_chromeos = false
+  is_fuchsia = false
+  is_fuchsia_host = false
+  is_ios = false
+  is_linux = false
+  is_mac = false
+  is_ohos = true
   is_posix = true
   is_win = false
   is_wasm = false
@@ -243,6 +261,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = true
   is_mac = false
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -258,6 +277,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -270,6 +290,7 @@ if (current_os == "win") {
   is_ios = true
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -282,6 +303,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = true
   is_mac = false
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -294,6 +316,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = true
   is_win = false
   is_wasm = false
@@ -306,6 +329,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = false
   is_win = false
   is_wasm = true
@@ -318,6 +342,7 @@ if (current_os == "win") {
   is_ios = false
   is_linux = false
   is_mac = false
+  is_ohos = false
   is_posix = false
   is_win = false
   is_wasm = false
@@ -358,7 +383,7 @@ if (!is_clang && using_sanitizer) {
   is_clang = true
 }
 
-use_flutter_cxx = is_clang && (is_linux || is_android || is_mac || is_ios)
+use_flutter_cxx = is_clang && (is_linux || is_android || is_mac || is_ios || is_ohos)
 
 if (is_msan && !is_linux) {
   assert(false, "Memory sanitizer is only available on Linux.")
@@ -419,6 +444,8 @@ if (is_linux) {
   _native_compiler_configs += [ "//build/config/ios:sdk" ]
 } else if (is_android) {
   _native_compiler_configs += [ "//build/config/android:sdk" ]
+} else if (is_ohos) {
+  _native_compiler_configs += [ "//build/config/ohos:sdk" ]
 }
 
 if (is_clang) {
@@ -498,10 +525,12 @@ if (is_win) {
     "//build/config/mac:mac_dynamic_flags",
     "//build/config/mac:mac_executable_flags",
   ]
-} else if (is_linux || is_android) {
+} else if (is_linux || is_android || is_ohos) {
   _executable_configs += [ "//build/config/gcc:executable_ldconfig" ]
   if (is_android) {
     _executable_configs += [ "//build/config/android:executable_config" ]
+  } else if (is_ohos) {
+    _executable_configs += [ "//build/config/ohos:executable_config" ]
   }
 }
 set_defaults("executable") {
@@ -652,6 +681,18 @@ if (custom_toolchain != "") {
 } else if (is_qnx) {
   host_toolchain = "//build/toolchain/linux:clang_$host_cpu"
   set_default_toolchain("//build/toolchain/qnx")
+} else if (is_ohos) {
+  if (host_os == "linux") {
+    host_toolchain = "//build/toolchain/linux:clang_$host_cpu"
+  } else if (host_os == "mac") {
+    host_toolchain = "//build/toolchain/mac:clang_$host_cpu"
+  } else if (host_os == "win") {
+    assert(is_clang)
+    host_toolchain = "//build/toolchain/win:clang_$host_cpu"
+  } else {
+    assert(false, "Unknown host for ohos cross compile")
+  }
+  set_default_toolchain("//build/toolchain/ohos:clang_$current_cpu")
 } else {
   assert(false, "Toolchain not set because of unknown platform.")
 }

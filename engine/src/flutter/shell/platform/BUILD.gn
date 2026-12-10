@@ -24,6 +24,8 @@ group("platform") {
     deps = [ "fuchsia" ]
   } else if (is_qnx) {
     deps = []
+  } else if (is_ohos) {
+    deps = [ "ohos_next" ]
   } else {
     assert(false, "Unknown/Unsupported platform.")
   }

@@ -206,7 +206,7 @@ if (is_mac || is_ios) {
   }
 }
 
-if (!is_ios) {
+if (!is_ios && !is_ohos) {
   source_set("test_swiftshader_utils") {
     sources = [
       "test_swiftshader_utils.cc",

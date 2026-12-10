@@ -188,7 +188,7 @@ source_set("fml") {
     ]
   }
 
-  if (is_linux) {
+  if (is_linux || is_ohos) {
     sources += [
       "platform/linux/message_loop_linux.cc",
       "platform/linux/message_loop_linux.h",

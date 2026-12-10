@@ -8,6 +8,11 @@ config("flatbuffers_public_configs") {
   include_dirs = [ "$_src_root/include" ]
 
   cflags = [ "-Wno-newline-eof" ]
+
+  if (is_ohos) {
+    # musl doesn't have strtoll_l and strtoull_l
+    defines = [ "FLATBUFFERS_LOCALE_INDEPENDENT=0" ]
+  }
 }
 
 source_set("flatbuffers") {
