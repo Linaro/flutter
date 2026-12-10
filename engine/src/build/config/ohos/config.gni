@@ -1,0 +1,40 @@
+# Copyright 2013 The Flutter Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+declare_args() {
+  # Path to the OpenHarmony native NDK directory (containing llvm/ and sysroot/).
+  # Example on macOS with DevEco Studio:
+  #   /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native
+  ohos_ndk_root = ""
+
+  # Clang resource directory version inside the OHOS NDK (for compiler-rt & crt objects).
+  # TODO(knopp): We may need to ship custom compiler-rt builds later when we get to sanitizers
+  ohos_ndk_clang_version = "15.0.4"
+}
+
+if (is_ohos) {
+  assert(
+      ohos_ndk_root != "",
+      "ohos_ndk_root must be set when targeting OHOS (e.g. via OHOS_NDK_HOME or --ohos-ndk)")
+
+  ohos_llvm_dir = "${ohos_ndk_root}/llvm"
+  ohos_sysroot = "${ohos_ndk_root}/sysroot"
+  ohos_resource_dir = "${ohos_llvm_dir}/lib/clang/${ohos_ndk_clang_version}"
+
+  if (current_cpu == "x86") {
+    ohos_app_abi = "x86"
+    ohos_target_triple = "x86-linux-ohos"
+  } else if (current_cpu == "x64") {
+    ohos_app_abi = "x86_64"
+    ohos_target_triple = "x86_64-linux-ohos"
+  } else if (current_cpu == "arm") {
+    ohos_app_abi = "armeabi-v7a"
+    ohos_target_triple = "arm-linux-ohos"
+  } else if (current_cpu == "arm64") {
+    ohos_app_abi = "arm64-v8a"
+    ohos_target_triple = "aarch64-linux-ohos"
+  } else {
+    assert(false, "Unknown OHOS architecture: " + current_cpu)
+  }
+}

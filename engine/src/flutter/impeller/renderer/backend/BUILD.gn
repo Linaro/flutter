@@ -18,7 +18,7 @@ group("backend") {
   }
 
   if (impeller_enable_vulkan) {
-    assert(is_mac || is_linux || is_win || is_android || is_qnx)
+    assert(is_mac || is_linux || is_win || is_android || is_qnx || is_ohos)
     public_deps += [ "vulkan" ]
   }
 }

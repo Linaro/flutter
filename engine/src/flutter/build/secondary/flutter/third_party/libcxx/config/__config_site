@@ -43,4 +43,8 @@
 #define _LIBCPP_HAS_THREAD_API_WIN32 0
 #endif
 
+#if defined(__OHOS__)
+#define _LIBCPP_HAS_MUSL_LIBC 1
+#endif
+
 #endif // _LIBCPP_CONFIG_SITE
