@@ -10,9 +10,8 @@ config("sdk") {
     cflags = [ "--sysroot=" + sysroot ]
     ldflags = [
       "--sysroot=" + sysroot,
-      "-resource-dir=" + rebase_path(ohos_resource_dir, root_build_dir),
-      "-L" + rebase_path("${ohos_llvm_dir}/lib/${ohos_target_triple}",
-                         root_build_dir),
+      "-resource-dir=" + ohos_resource_dir,
+      "-L${ohos_llvm_dir}/lib/${ohos_target_triple}",
       "-fuse-ld=lld",
       "-rtlib=compiler-rt",
       "--unwindlib=libunwind",
