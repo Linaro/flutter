@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "flutter_embedding",
+  "version": "1.0.0",
+  "description": "OpenHarmony Flutter embedding workspace.",
+  "main": "",
+  "author": "",
+  "license": "BSD-3-Clause",
+  "dependencies": {},
+  "devDependencies": {}
+}
