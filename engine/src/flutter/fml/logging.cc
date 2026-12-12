@@ -13,6 +13,8 @@
 
 #if defined(FML_OS_ANDROID)
 #include <android/log.h>
+#elif defined(__OHOS__)
+#include <hilog/log.h>
 #elif defined(FML_OS_IOS)
 #include <syslog.h>
 #elif defined(OS_FUCHSIA)
@@ -137,6 +139,28 @@ LogMessage::~LogMessage() {
         break;
     }
     __android_log_write(priority, "flutter", stream_.str().c_str());
+#elif defined(__OHOS__)
+    ::LogLevel level = ::LOG_INFO;
+    switch (severity_) {
+      case kLogImportant:
+      case kLogInfo:
+        level = ::LOG_INFO;
+        break;
+      case kLogWarning:
+        level = ::LOG_WARN;
+        break;
+      case kLogError:
+        level = ::LOG_ERROR;
+        break;
+      case kLogFatal:
+        level = ::LOG_FATAL;
+        break;
+      default:
+        level = ::LOG_DEBUG;
+        break;
+    }
+    OH_LOG_Print(::LOG_APP, level, 0x0000, "Flutter", "%{public}s",
+                 stream_.str().c_str());
 #elif defined(FML_OS_IOS)
     syslog(LOG_ALERT, "%s", stream_.str().c_str());
 #elif defined(OS_FUCHSIA)
