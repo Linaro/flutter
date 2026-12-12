@@ -99,9 +99,7 @@ def main():
   shutil.copytree(
       options.embedding_src,
       build_dir,
-      ignore=shutil.ignore_patterns(
-          ".hvigor", "build", "oh_modules", "oh-package-lock.json5"
-      ),
+      ignore=shutil.ignore_patterns(".hvigor", "build", "oh_modules", "oh-package-lock.json5"),
   )
 
   for lib_path in options.native_lib:
@@ -110,9 +108,7 @@ def main():
     shutil.copyfile(lib_path, os.path.join(target_dir, os.path.basename(lib_path)))
 
   for raw_path in options.rawfile:
-    raw_dir = os.path.join(
-        build_dir, options.har_name, "src", "main", "resources", "rawfile"
-    )
+    raw_dir = os.path.join(build_dir, options.har_name, "src", "main", "resources", "rawfile")
     os.makedirs(raw_dir, exist_ok=True)
     shutil.copyfile(raw_path, os.path.join(raw_dir, os.path.basename(raw_path)))
 
