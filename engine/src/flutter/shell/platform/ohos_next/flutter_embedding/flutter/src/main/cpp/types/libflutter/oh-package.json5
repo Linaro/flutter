@@ -1,0 +1,6 @@
+{
+  "name": "libflutter.so",
+  "types": "./index.d.ets",
+  "version": "1.0.0",
+  "description": "Type declarations for the OpenHarmony Flutter native engine module."
+}

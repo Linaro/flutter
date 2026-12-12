@@ -1,0 +1,9 @@
+{
+  "name": "flutter_native",
+  "version": "1.0.0",
+  "description": "Native libraries for Flutter on OpenHarmony.",
+  "main": "Index.ets",
+  "author": "",
+  "license": "BSD-3-Clause",
+  "dependencies": {}
+}

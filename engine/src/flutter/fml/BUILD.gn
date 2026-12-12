@@ -198,6 +198,10 @@ source_set("fml") {
     ]
   }
 
+  if (is_ohos) {
+    libs += [ "hilog_ndk.z" ]
+  }
+
   if (is_qnx) {
     sources += [ "platform/qnx/paths_qnx.cc" ]
   }
