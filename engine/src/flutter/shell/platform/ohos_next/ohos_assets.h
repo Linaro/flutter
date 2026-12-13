@@ -15,12 +15,12 @@ namespace flutter {
 // Files the embedder API reads from disk.
 struct OhosAppFiles {
   std::string assets_path;
-  std::string icu_data_path;
 };
 
-// Extracts `flutter_assets/` and `icudtl.dat` from the HAP's resources/rawfile
-// into `files_dir/flutter/`. If `rawfile/flutter_ohos_build_id` is present and
-// matches the previously extracted stamp, extraction is skipped.
+// Extracts `flutter_assets/` (and optional debug `vmservice_snapshot.dill`)
+// from the HAP's resources/rawfile into `files_dir/flutter/`. If
+// `rawfile/flutter_ohos_build_id` is present and matches the previously
+// extracted stamp, extraction is skipped.
 std::optional<OhosAppFiles> ExtractAppFiles(const NativeResourceManager* mgr,
                                             const std::string& files_dir);
 
