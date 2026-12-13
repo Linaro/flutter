@@ -8,7 +8,6 @@ export interface FlutterStartOptions {
   resourceManager?: resourceManager.ResourceManager;
   filesDir?: string;
   assetsPath?: string;
-  icuDataPath?: string;
   aotLibrary?: string;
   entrypoint?: string;
   dartArgs?: Array<string>;

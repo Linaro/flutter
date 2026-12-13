@@ -74,7 +74,7 @@ static const std::string kAllowedDartFlags[] = {
 // Define symbols for the ICU data that is linked into the Flutter library on
 // Android.  This is a workaround for crashes seen when doing dynamic lookups
 // of the engine's own symbols on some older versions of Android.
-#if FML_OS_ANDROID
+#if FML_OS_ANDROID || defined(__OHOS__)
 extern uint8_t _binary_icudtl_dat_start[];
 extern size_t _binary_icudtl_dat_size;
 
@@ -418,7 +418,7 @@ Settings SettingsFromCommandLine(const fml::CommandLine& command_line,
       command_line.GetOptionValue(FlagForSwitch(Switch::kIcuNativeLibPath),
                                   &native_lib_path);
 
-#if FML_OS_ANDROID
+#if FML_OS_ANDROID || defined(__OHOS__)
       settings.icu_mapper = GetICUStaticMapping;
 #else
       settings.icu_mapper = [icu_symbol_prefix, native_lib_path] {

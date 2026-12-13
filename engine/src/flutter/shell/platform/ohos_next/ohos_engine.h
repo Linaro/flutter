@@ -19,8 +19,6 @@ namespace flutter {
 struct OhosEngineConfig {
   // Directory containing the Flutter bundle (kernel_blob.bin, assets, etc.).
   std::string assets_path;
-  // Path to icudtl.dat on disk.
-  std::string icu_data_path;
   // AOT snapshot shared library name (used in profile/release builds).
   std::string aot_library = "libapp.so";
   // Optional custom Dart entrypoint name (defaults to "main").

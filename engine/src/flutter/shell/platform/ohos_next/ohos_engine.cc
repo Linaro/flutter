@@ -67,10 +67,15 @@ bool OhosEngine::Start() {
   FlutterProjectArgs args = {};
   args.struct_size = sizeof(FlutterProjectArgs);
   args.assets_path = config_.assets_path.c_str();
-  args.icu_data_path = config_.icu_data_path.c_str();
 
-  // The engine skips argv[0].
-  std::vector<std::string> switches = {"flutter_ohos"};
+  // The engine skips argv[0]. Use icudtl.dat statically linked into
+  // libflutter.so.
+  std::vector<std::string> switches = {
+      "flutter_ohos",
+      // The symbol value is never used but without setting it the engine
+      // will not use GetICUStaticMapping (see switches.cc).
+      "--icu-symbol-prefix=_binary_icudtl_dat",
+  };
   if (!FlutterEngineRunsAOTCompiledDartCode()) {
     const std::string lib_switch = EngineLibrarySearchSwitch();
     if (!lib_switch.empty()) {

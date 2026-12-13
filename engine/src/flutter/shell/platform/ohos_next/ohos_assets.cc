@@ -23,7 +23,6 @@ namespace flutter {
 namespace {
 
 constexpr char kAssetsDir[] = "flutter_assets";
-constexpr char kIcuData[] = "icudtl.dat";
 constexpr char kVmServiceDill[] = "vmservice_snapshot.dill";
 constexpr char kBuildId[] = "flutter_ohos_build_id";
 constexpr char kFilesSubdir[] = "flutter";
@@ -142,7 +141,6 @@ std::optional<OhosAppFiles> ExtractAppFiles(const NativeResourceManager* mgr,
   const std::string root = files_dir + "/" + kFilesSubdir;
   const OhosAppFiles files = {
       .assets_path = root + "/" + kAssetsDir,
-      .icu_data_path = root + "/" + kIcuData,
   };
   const std::string stamp_path = root + "/" + kBuildId;
 
@@ -153,8 +151,7 @@ std::optional<OhosAppFiles> ExtractAppFiles(const NativeResourceManager* mgr,
 
   OHOS_LOG_INFO("Extracting Flutter assets to %{public}s", root.c_str());
   if (!RemoveTree(root) || !MakeDirs(root) ||
-      !CopyRawDir(mgr, kAssetsDir, files.assets_path) ||
-      !CopyRawFile(mgr, kIcuData, files.icu_data_path)) {
+      !CopyRawDir(mgr, kAssetsDir, files.assets_path)) {
     return std::nullopt;
   }
   if (RawFile* vmservice = OH_ResourceManager_OpenRawFile(mgr, kVmServiceDill);

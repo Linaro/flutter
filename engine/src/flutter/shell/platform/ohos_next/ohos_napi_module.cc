@@ -96,7 +96,7 @@ bool GetStringArrayProperty(napi_env env,
 // start(options): number
 //
 // options:
-//   - { resourceManager, filesDir } OR { assetsPath, icuDataPath }
+//   - { resourceManager, filesDir } OR { assetsPath }
 //   - aotLibrary?: string
 //   - entrypoint?: string
 //   - dartArgs?: string[]
@@ -112,8 +112,7 @@ napi_value Start(napi_env env, napi_callback_info info) {
 
   OhosEngineConfig config;
   const bool has_direct_paths =
-      GetStringProperty(env, options, "assetsPath", &config.assets_path) &&
-      GetStringProperty(env, options, "icuDataPath", &config.icu_data_path);
+      GetStringProperty(env, options, "assetsPath", &config.assets_path);
 
   if (!has_direct_paths) {
     std::string files_dir;
@@ -122,7 +121,7 @@ napi_value Start(napi_env env, napi_callback_info info) {
         napi_get_named_property(env, options, "resourceManager",
                                 &js_resource_manager) != napi_ok) {
       napi_throw_error(env, nullptr,
-                       "start() requires either {assetsPath, icuDataPath} or "
+                       "start() requires either {assetsPath} or "
                        "{resourceManager, filesDir}");
       return nullptr;
     }
@@ -141,7 +140,6 @@ napi_value Start(napi_env env, napi_callback_info info) {
       return nullptr;
     }
     config.assets_path = files->assets_path;
-    config.icu_data_path = files->icu_data_path;
   }
 
   GetStringProperty(env, options, "aotLibrary", &config.aot_library);

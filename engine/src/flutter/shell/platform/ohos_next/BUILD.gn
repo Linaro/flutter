@@ -4,6 +4,7 @@
 
 import("//build/config/ohos/config.gni")
 import("//build/toolchain/clang.gni")
+import("//flutter/build/bin_to_obj.gni")
 import("//flutter/build/zip_bundle.gni")
 import("//flutter/common/config.gni")
 import("$dart_src/runtime/runtime_args.gni")
@@ -52,6 +53,14 @@ _native_har_inputs = [
   "flutter_embedding/flutter_native/src/main/module.json5",
 ]
 
+bin_to_assembly("icudtl_asm") {
+  deps = []
+  input = "//flutter/third_party/icu/flutter/icudtl.dat"
+  symbol = "_binary_icudtl_dat_start"
+  size_symbol = "_binary_icudtl_dat_size"
+  executable = false
+}
+
 shared_library("flutter_shell_native") {
   output_name = "flutter"
 
@@ -65,8 +74,12 @@ shared_library("flutter_shell_native") {
     "ohos_platform_task_runner.cc",
     "ohos_platform_task_runner.h",
   ]
+  sources += get_target_outputs(":icudtl_asm")
 
-  deps = [ "//flutter/shell/platform/embedder" ]
+  deps = [
+    ":icudtl_asm",
+    "//flutter/shell/platform/embedder",
+  ]
 
   libs = [
     "ace_napi.z",
@@ -84,15 +97,10 @@ if (stripped_symbols) {
   _engine_library = "libflutter.so"
 }
 
-_icudtl_dat = "//flutter/third_party/icu/flutter/icudtl.dat"
-
 action("ohos_har") {
   script = "scripts/create_flutter_har.py"
 
-  inputs = _embedding_inputs + [
-             "$root_build_dir/$_engine_library",
-             _icudtl_dat,
-           ]
+  inputs = _embedding_inputs + [ "$root_build_dir/$_engine_library" ]
   outputs = [ "$root_build_dir/flutter.har" ]
 
   args = [
@@ -106,8 +114,6 @@ action("ohos_har") {
     rebase_path("$root_build_dir/flutter.har", root_build_dir),
     "--native_lib",
     rebase_path("$root_build_dir/$_engine_library", root_build_dir),
-    "--rawfile",
-    rebase_path(_icudtl_dat, root_build_dir),
     "--ohos_abi",
     ohos_app_abi,
     "--ohos_ndk_root",
@@ -129,7 +135,7 @@ action("ohos_har") {
 action("embedding_hars") {
   script = "scripts/create_flutter_har.py"
 
-  inputs = _embedding_inputs + [ _icudtl_dat ]
+  inputs = _embedding_inputs
   outputs = [ "$root_build_dir/$_embedding_har_filename" ]
 
   args = [
@@ -141,8 +147,6 @@ action("embedding_hars") {
     flutter_runtime_mode,
     "--output",
     rebase_path("$root_build_dir/$_embedding_har_filename", root_build_dir),
-    "--rawfile",
-    rebase_path(_icudtl_dat, root_build_dir),
     "--ohos_abi",
     ohos_app_abi,
     "--ohos_ndk_root",
