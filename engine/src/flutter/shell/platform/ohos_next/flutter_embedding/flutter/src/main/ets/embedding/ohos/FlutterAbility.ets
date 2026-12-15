@@ -6,6 +6,7 @@ import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import UIAbility from '@ohos.app.ability.UIAbility';
 import Want from '@ohos.app.ability.Want';
 import window from '@ohos.window';
+import flutter from 'libflutter.so';
 import { DartEntrypoint } from '../engine/dart/DartExecutor';
 import FlutterEngine from '../engine/FlutterEngine';
 import Log from '../../util/Log';
@@ -19,11 +20,27 @@ export class FlutterAbility extends UIAbility {
     return 'pages/Index';
   }
 
-  onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+  onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     const engine = new FlutterEngine(this.context);
     engine.init(this.context, null, false);
     this.flutterEngine = engine;
     this.configureFlutterEngine(engine);
+    this.startEngine(engine, want.parameters?.['waitForDebugger'] === true);
+  }
+
+  private async startEngine(engine: FlutterEngine, waitForDebugger: boolean): Promise<void> {
+    if (waitForDebugger && !flutter.isDebuggerAttached()) {
+      Log.i(TAG, 'Waiting for native debugger to attach...');
+      while (!flutter.isDebuggerAttached()) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+        if (this.flutterEngine !== engine) {
+          return;
+        }
+      }
+      Log.i(TAG, 'Native debugger attached; starting Dart entrypoint.');
+    }
     engine.getDartExecutor().executeDartEntrypoint(DartEntrypoint.createDefault());
   }
 

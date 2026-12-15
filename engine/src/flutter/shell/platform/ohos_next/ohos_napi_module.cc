@@ -17,6 +17,7 @@
 #include <uv.h>
 
 #include <cstdint>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
@@ -187,6 +188,24 @@ napi_value IsRunning(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// isDebuggerAttached(): boolean
+napi_value IsDebuggerAttached(napi_env env, napi_callback_info /* info */) {
+  bool attached = false;
+#if !defined(NDEBUG)
+  std::ifstream status("/proc/self/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.rfind("TracerPid:", 0) == 0) {
+      attached = std::stoi(line.substr(10)) != 0;
+      break;
+    }
+  }
+#endif
+  napi_value result = nullptr;
+  napi_get_boolean(env, attached, &result);
+  return result;
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   if (g_platform_loop == nullptr) {
     napi_get_uv_event_loop(env, &g_platform_loop);
@@ -198,6 +217,8 @@ napi_value Init(napi_env env, napi_value exports) {
       {"stop", nullptr, Stop, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"isRunning", nullptr, IsRunning, nullptr, nullptr, nullptr, napi_default,
        nullptr},
+      {"isDebuggerAttached", nullptr, IsDebuggerAttached, nullptr, nullptr,
+       nullptr, napi_default, nullptr},
   };
   napi_define_properties(
       env, exports, sizeof(descriptors) / sizeof(descriptors[0]), descriptors);
