@@ -317,7 +317,7 @@ deps = {
    Var('dart_git') + '/ai.git' + '@' + Var('dart_ai_rev'),
 
   'engine/src/flutter/third_party/dart':
-   'https://github.com/knopp/dart_sdk.git' + '@' + Var('dart_revision'),
+   'https://github.com/Linaro/dart_sdk.git' + '@' + Var('dart_revision'),
 
   # WARNING: Unused Dart dependencies in the list below till "WARNING:" marker are removed automatically - see create_updated_flutter_deps.py.
 
