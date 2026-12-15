@@ -188,7 +188,7 @@ source_set("fml") {
     ]
   }
 
-  if (is_linux) {
+  if (is_linux || is_ohos) {
     sources += [
       "platform/linux/message_loop_linux.cc",
       "platform/linux/message_loop_linux.h",
@@ -196,6 +196,10 @@ source_set("fml") {
       "platform/linux/timerfd.cc",
       "platform/linux/timerfd.h",
     ]
+  }
+
+  if (is_ohos) {
+    libs += [ "hilog_ndk.z" ]
   }
 
   if (is_qnx) {

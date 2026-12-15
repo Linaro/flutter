@@ -366,9 +366,9 @@ config("compiler") {
     ldflags += [ "-rdynamic" ]
   }
 
-  # Linux/Android common flags setup.
+  # Linux/Android/OHOS common flags setup.
   # ---------------------------------
-  if (is_linux || is_android || is_qnx) {
+  if (is_linux || is_android || is_qnx || is_ohos) {
     cflags += [ "-fPIC" ]
 
     if (!is_qnx) {
@@ -432,6 +432,39 @@ config("compiler") {
 
   # C++ compiler flags setup.
   # -------------------------
+
+  # OHOS-specific flags setup.
+  # --------------------------
+  if (is_ohos) {
+    cflags += [
+      "-pthread",
+      "-ffunction-sections",
+      "-funwind-tables",
+      "-fno-short-enums",
+      "-DBORINGSSL_CLANG_SUPPORTS_DOT_ARCH",
+    ]
+    ldflags += [
+      "-pthread",
+      "-Wl,--no-undefined",
+      "-Wl,--exclude-libs,ALL",
+      "-Wl,--icf=all",
+    ]
+    defines += [ "__OHOS__" ]
+
+    if (current_cpu == "x86") {
+      cflags += [ "--target=x86-linux-ohos" ]
+      ldflags += [ "--target=x86-linux-ohos" ]
+    } else if (current_cpu == "x64") {
+      cflags += [ "--target=x86_64-linux-ohos" ]
+      ldflags += [ "--target=x86_64-linux-ohos" ]
+    } else if (current_cpu == "arm") {
+      cflags += [ "--target=arm-linux-ohos" ]
+      ldflags += [ "--target=arm-linux-ohos" ]
+    } else if (current_cpu == "arm64") {
+      cflags += [ "--target=aarch64-linux-ohos" ]
+      ldflags += [ "--target=aarch64-linux-ohos" ]
+    }
+  }
 
   # Android-specific flags setup.
   # -----------------------------

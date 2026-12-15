@@ -1,0 +1,9 @@
+{
+  "module": {
+    "name": "flutter",
+    "type": "har",
+    "deviceTypes": [
+      "default"
+    ]
+  }
+}

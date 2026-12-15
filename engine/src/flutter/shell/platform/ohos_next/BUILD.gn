@@ -1,0 +1,267 @@
+# Copyright 2013 The Flutter Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/config/ohos/config.gni")
+import("//build/toolchain/clang.gni")
+import("//flutter/build/bin_to_obj.gni")
+import("//flutter/build/zip_bundle.gni")
+import("//flutter/common/config.gni")
+import("$dart_src/runtime/runtime_args.gni")
+
+_embedding_artifact_id = "flutter_embedding_$flutter_runtime_mode"
+_embedding_har_filename = "$_embedding_artifact_id.har"
+_engine_artifact_id =
+    string_replace(ohos_app_abi, "-", "_") + "_" + flutter_runtime_mode
+_engine_har_filename = "$_engine_artifact_id.har"
+
+_ohos_zip_archive_dir = "ohos-$target_cpu"
+if (flutter_runtime_mode != "debug") {
+  _ohos_zip_archive_dir += "-$flutter_runtime_mode"
+}
+
+_embedding_inputs = [
+  "flutter_embedding/AppScope/app.json5",
+  "flutter_embedding/build-profile.json5",
+  "flutter_embedding/hvigor/hvigor-config.json5",
+  "flutter_embedding/hvigorfile.ts",
+  "flutter_embedding/oh-package.json5",
+  "flutter_embedding/flutter/build-profile.json5",
+  "flutter_embedding/flutter/hvigorfile.ts",
+  "flutter_embedding/flutter/index.ets",
+  "flutter_embedding/flutter/oh-package.json5",
+  "flutter_embedding/flutter/src/main/cpp/types/libflutter/index.d.ets",
+  "flutter_embedding/flutter/src/main/cpp/types/libflutter/oh-package.json5",
+  "flutter_embedding/flutter/src/main/ets/embedding/engine/dart/DartExecutor.ets",
+  "flutter_embedding/flutter/src/main/ets/embedding/engine/FlutterEngine.ets",
+  "flutter_embedding/flutter/src/main/ets/embedding/ohos/FlutterAbility.ets",
+  "flutter_embedding/flutter/src/main/ets/util/Log.ets",
+  "flutter_embedding/flutter/src/main/ets/view/FlutterPage.ets",
+  "flutter_embedding/flutter/src/main/module.json5",
+]
+
+_native_har_inputs = [
+  "flutter_embedding/AppScope/app.json5",
+  "flutter_embedding/build-profile.json5",
+  "flutter_embedding/hvigor/hvigor-config.json5",
+  "flutter_embedding/hvigorfile.ts",
+  "flutter_embedding/oh-package.json5",
+  "flutter_embedding/flutter_native/Index.ets",
+  "flutter_embedding/flutter_native/build-profile.json5",
+  "flutter_embedding/flutter_native/hvigorfile.ts",
+  "flutter_embedding/flutter_native/oh-package.json5",
+  "flutter_embedding/flutter_native/src/main/module.json5",
+]
+
+bin_to_assembly("icudtl_asm") {
+  deps = []
+  input = "//flutter/third_party/icu/flutter/icudtl.dat"
+  symbol = "_binary_icudtl_dat_start"
+  size_symbol = "_binary_icudtl_dat_size"
+  executable = false
+}
+
+shared_library("flutter_shell_native") {
+  output_name = "flutter"
+
+  sources = [
+    "ohos_assets.cc",
+    "ohos_assets.h",
+    "ohos_defer.h",
+    "ohos_engine.cc",
+    "ohos_engine.h",
+    "ohos_logging.h",
+    "ohos_napi_module.cc",
+    "ohos_platform_task_runner.cc",
+    "ohos_platform_task_runner.h",
+  ]
+  sources += get_target_outputs(":icudtl_asm")
+
+  deps = [
+    ":icudtl_asm",
+    "//flutter/shell/platform/embedder",
+  ]
+
+  libs = [
+    "ace_napi.z",
+    "hilog_ndk.z",
+    "rawfile.z",
+    "uv",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+}
+
+if (stripped_symbols) {
+  _engine_library = "lib.stripped/libflutter.so"
+} else {
+  _engine_library = "libflutter.so"
+}
+
+action("ohos_har") {
+  script = "scripts/create_flutter_har.py"
+
+  inputs = _embedding_inputs + [ "$root_build_dir/$_engine_library" ]
+  outputs = [ "$root_build_dir/flutter.har" ]
+
+  args = [
+    "--embedding_src",
+    rebase_path("flutter_embedding", root_build_dir),
+    "--build_dir",
+    "./obj/ohos_next/flutter_embedding",
+    "--build_type",
+    flutter_runtime_mode,
+    "--output",
+    rebase_path("$root_build_dir/flutter.har", root_build_dir),
+    "--native_lib",
+    rebase_path("$root_build_dir/$_engine_library", root_build_dir),
+    "--ohos_abi",
+    ohos_app_abi,
+    "--ohos_ndk_root",
+    ohos_ndk_root,
+  ]
+
+  deps = [ ":flutter_shell_native" ]
+
+  if (flutter_runtime_mode == "debug") {
+    inputs += [ "$root_out_dir/vmservice_snapshot.dill" ]
+    args += [
+      "--rawfile",
+      rebase_path("$root_out_dir/vmservice_snapshot.dill", root_build_dir),
+    ]
+    deps += [ "//flutter/shell/vmservice:vmservice_snapshot_dill" ]
+  }
+}
+
+action("embedding_hars") {
+  script = "scripts/create_flutter_har.py"
+
+  inputs = _embedding_inputs
+  outputs = [ "$root_build_dir/$_embedding_har_filename" ]
+
+  args = [
+    "--embedding_src",
+    rebase_path("flutter_embedding", root_build_dir),
+    "--build_dir",
+    "./obj/ohos_next/flutter_embedding_har",
+    "--build_type",
+    flutter_runtime_mode,
+    "--output",
+    rebase_path("$root_build_dir/$_embedding_har_filename", root_build_dir),
+    "--ohos_abi",
+    ohos_app_abi,
+    "--ohos_ndk_root",
+    ohos_ndk_root,
+  ]
+
+  deps = []
+  if (flutter_runtime_mode == "debug") {
+    inputs += [ "$root_out_dir/vmservice_snapshot.dill" ]
+    args += [
+      "--rawfile",
+      rebase_path("$root_out_dir/vmservice_snapshot.dill", root_build_dir),
+    ]
+    deps += [ "//flutter/shell/vmservice:vmservice_snapshot_dill" ]
+  }
+}
+
+action("abi_hars") {
+  script = "scripts/create_flutter_har.py"
+
+  inputs = _native_har_inputs + [ "$root_build_dir/$_engine_library" ]
+  outputs = [ "$root_build_dir/$_engine_har_filename" ]
+
+  args = [
+    "--embedding_src",
+    rebase_path("flutter_embedding", root_build_dir),
+    "--build_dir",
+    "./obj/ohos_next/flutter_embedding_native",
+    "--build_type",
+    flutter_runtime_mode,
+    "--output",
+    rebase_path("$root_build_dir/$_engine_har_filename", root_build_dir),
+    "--native_lib",
+    rebase_path("$root_build_dir/$_engine_library", root_build_dir),
+    "--ohos_abi",
+    ohos_app_abi,
+    "--har_name",
+    "flutter_native",
+    "--append_abi",
+    "--ohos_ndk_root",
+    ohos_ndk_root,
+  ]
+
+  deps = [ ":flutter_shell_native" ]
+}
+
+zip_bundle("flutter_har_zip") {
+  output = "$_ohos_zip_archive_dir/artifacts.zip"
+
+  deps = [
+    ":abi_hars",
+    ":embedding_hars",
+    ":ohos_har",
+  ]
+
+  files = [
+    {
+      source = "$root_build_dir/$_embedding_har_filename"
+      destination = _embedding_har_filename
+    },
+    {
+      source = "$root_build_dir/$_engine_har_filename"
+      destination = _engine_har_filename
+    },
+    {
+      source = "$root_build_dir/flutter.har"
+      destination = "flutter.har"
+    },
+  ]
+}
+
+zip_bundle("ohos_symbols") {
+  output = "$_ohos_zip_archive_dir/symbols.zip"
+
+  deps = [ ":flutter_shell_native" ]
+
+  files = [
+    {
+      source = "$root_build_dir/libflutter.so"
+      destination = "libflutter.so"
+    },
+  ]
+}
+
+if (target_cpu != "x86") {
+  zip_bundle("gen_snapshot") {
+    _gen_snapshot_target = "$dart_src/runtime/bin:gen_snapshot($host_toolchain)"
+    _gen_snapshot_out_dir = get_label_info(_gen_snapshot_target, "root_out_dir")
+    _gen_snapshot_bin = "gen_snapshot"
+    if (host_os == "win") {
+      _gen_snapshot_bin = "gen_snapshot.exe"
+    }
+
+    output = "$_ohos_zip_archive_dir/$full_platform_name.zip"
+
+    deps = [ _gen_snapshot_target ]
+
+    files = [
+      {
+        source = "$_gen_snapshot_out_dir/$_gen_snapshot_bin"
+        destination = _gen_snapshot_bin
+      },
+    ]
+  }
+}
+
+group("ohos_next") {
+  public_deps = [
+    ":flutter_har_zip",
+    ":flutter_shell_native",
+    ":ohos_symbols",
+  ]
+
+  if (target_cpu != "x86") {
+    public_deps += [ ":gen_snapshot" ]
+  }
+}

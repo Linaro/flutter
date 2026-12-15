@@ -1,0 +1,11 @@
+{
+  "license": "BSD-3-Clause",
+  "author": "",
+  "name": "@ohos/flutter_ohos",
+  "description": "The Flutter embedder for OpenHarmony.",
+  "main": "index.ets",
+  "version": "1.0.0",
+  "dependencies": {
+    "libflutter.so": "file:./src/main/cpp/types/libflutter"
+  }
+}
