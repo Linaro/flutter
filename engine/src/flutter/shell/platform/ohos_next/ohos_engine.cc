@@ -64,6 +64,7 @@ bool OhosEngine::Start() {
   FlutterCustomTaskRunners task_runners = {};
   task_runners.struct_size = sizeof(FlutterCustomTaskRunners);
   task_runners.platform_task_runner = platform_task_runner_->GetDescription();
+  task_runners.ui_task_runner = platform_task_runner_->GetDescription();
 
   FlutterProjectArgs args = {};
   args.struct_size = sizeof(FlutterProjectArgs);
