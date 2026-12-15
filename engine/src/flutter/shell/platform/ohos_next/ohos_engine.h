@@ -5,6 +5,7 @@
 #ifndef FLUTTER_SHELL_PLATFORM_OHOS_NEXT_OHOS_ENGINE_H_
 #define FLUTTER_SHELL_PLATFORM_OHOS_NEXT_OHOS_ENGINE_H_
 
+#include <rawfile/raw_file_manager.h>
 #include <uv.h>
 
 #include <memory>
@@ -12,13 +13,17 @@
 #include <vector>
 
 #include "flutter/shell/platform/embedder/embedder.h"
+#include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_platform_task_runner.h"
 
 namespace flutter {
 
 struct OhosEngineConfig {
-  // Directory containing the Flutter bundle (kernel_blob.bin, assets, etc.).
-  std::string assets_path;
+  // OHOS NativeResourceManager used to serve Flutter assets directly from HAP
+  // rawfiles without extracting them to disk.
+  std::shared_ptr<NativeResourceManager> resource_manager;
+  // Subdirectory under resources/rawfile containing Flutter assets.
+  std::string rawfile_assets_dir = "flutter_assets";
   // AOT snapshot shared library name (used in profile/release builds).
   std::string aot_library = "libapp.so";
   // Optional custom Dart entrypoint name (defaults to "main").
@@ -51,6 +56,7 @@ class OhosEngine {
   const OhosEngineConfig config_;
   uv_loop_t* platform_loop_;
   std::unique_ptr<OhosPlatformTaskRunner> platform_task_runner_;
+  std::unique_ptr<OhosAssetResolver> asset_resolver_;
   void* aot_library_ = nullptr;
   FlutterEngine engine_ = nullptr;
 };

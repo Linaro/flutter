@@ -4,168 +4,150 @@
 
 #include "flutter/shell/platform/ohos_next/ohos_assets.h"
 
-#include <ftw.h>
-#include <rawfile/raw_dir.h>
 #include <rawfile/raw_file.h>
-#include <sys/stat.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
-#include <cerrno>
-#include <cstring>
-#include <fstream>
-#include <sstream>
-#include <vector>
+#include <cstdint>
+#include <utility>
 
+#include "flutter/shell/platform/ohos_next/ohos_defer.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
 
 namespace flutter {
 
 namespace {
 
-constexpr char kAssetsDir[] = "flutter_assets";
-constexpr char kVmServiceDill[] = "vmservice_snapshot.dill";
-constexpr char kBuildId[] = "flutter_ohos_build_id";
-constexpr char kFilesSubdir[] = "flutter";
+struct MappedRegion {
+  void* addr;
+  size_t length;
+};
 
-bool MakeDirs(const std::string& path) {
-  for (size_t pos = 1; pos != std::string::npos;) {
-    pos = path.find('/', pos + 1);
-    const std::string prefix = path.substr(0, pos);
-    if (mkdir(prefix.c_str(), 0700) != 0 && errno != EEXIST) {
-      OHOS_LOG_ERROR("mkdir %{public}s failed: %{public}s", prefix.c_str(),
-                     strerror(errno));
-      return false;
-    }
+void FreeMappedRegion(void* user_data) {
+  auto* region = static_cast<MappedRegion*>(user_data);
+  munmap(region->addr, region->length);
+  delete region;
+}
+
+void FreeAssetBuffer(void* user_data) {
+  delete[] static_cast<uint8_t*>(user_data);
+}
+
+bool TryMapRawFile(RawFile64* file, FlutterAsset* asset_out) {
+  RawFileDescriptor64 desc = {};
+  if (!OH_ResourceManager_GetRawFileDescriptor64(file, &desc)) {
+    return false;
   }
+  Defer release_desc(
+      [&] { OH_ResourceManager_ReleaseRawFileDescriptor64(&desc); });
+
+  if (desc.fd < 0 || desc.start < 0 || desc.length <= 0) {
+    return false;
+  }
+
+  static const size_t kPageSize = []() {
+    const int64_t ps = sysconf(_SC_PAGESIZE);
+    return ps > 0 ? static_cast<size_t>(ps) : size_t{4096};
+  }();
+
+  // Offset aligned to page boundary
+  const off_t aligned_offset =
+      static_cast<off_t>(desc.start) & ~static_cast<off_t>(kPageSize - 1);
+
+  // Offset within the mapped region where the actual file data starts
+  const size_t delta = static_cast<size_t>(desc.start - aligned_offset);
+
+  // Total size of mapped region
+  const size_t map_size = static_cast<size_t>(desc.length) + delta;
+
+  void* mapped =
+      mmap(nullptr, map_size, PROT_READ, MAP_PRIVATE, desc.fd, aligned_offset);
+  if (mapped == MAP_FAILED) {
+    return false;
+  }
+
+  asset_out->data = static_cast<const uint8_t*>(mapped) + delta;
+  asset_out->size = static_cast<size_t>(desc.length);
+  asset_out->user_data = new MappedRegion{mapped, map_size};
+  asset_out->asset_free_callback = &FreeMappedRegion;
   return true;
-}
-
-bool RemoveTree(const std::string& path) {
-  if (access(path.c_str(), F_OK) != 0) {
-    return true;
-  }
-  return nftw(
-             path.c_str(),
-             [](const char* entry, const struct stat*, int, struct FTW*) {
-               return remove(entry);
-             },
-             16, FTW_DEPTH | FTW_PHYS) == 0;
-}
-
-std::optional<std::string> ReadRawFile(const NativeResourceManager* mgr,
-                                       const std::string& name) {
-  RawFile* file = OH_ResourceManager_OpenRawFile(mgr, name.c_str());
-  if (file == nullptr) {
-    return std::nullopt;
-  }
-  std::string contents(OH_ResourceManager_GetRawFileSize(file), '\0');
-  const int read =
-      OH_ResourceManager_ReadRawFile(file, contents.data(), contents.size());
-  OH_ResourceManager_CloseRawFile(file);
-  if (read < 0 || static_cast<size_t>(read) != contents.size()) {
-    return std::nullopt;
-  }
-  return contents;
-}
-
-bool CopyRawFile(const NativeResourceManager* mgr,
-                 const std::string& name,
-                 const std::string& dest) {
-  RawFile* file = OH_ResourceManager_OpenRawFile(mgr, name.c_str());
-  if (file == nullptr) {
-    OHOS_LOG_ERROR("Missing rawfile %{public}s", name.c_str());
-    return false;
-  }
-  std::ofstream out(dest, std::ios::binary | std::ios::trunc);
-  std::vector<char> buffer(64 * 1024);
-  long remaining = OH_ResourceManager_GetRawFileSize(file);
-  while (out && remaining > 0) {
-    const int read =
-        OH_ResourceManager_ReadRawFile(file, buffer.data(), buffer.size());
-    if (read <= 0) {
-      break;
-    }
-    out.write(buffer.data(), read);
-    remaining -= read;
-  }
-  OH_ResourceManager_CloseRawFile(file);
-  if (!out || remaining != 0) {
-    OHOS_LOG_ERROR("Failed to copy rawfile %{public}s", name.c_str());
-    return false;
-  }
-  return true;
-}
-
-bool CopyRawDir(const NativeResourceManager* mgr,
-                const std::string& name,
-                const std::string& dest) {
-  if (!MakeDirs(dest)) {
-    return false;
-  }
-  RawDir* dir = OH_ResourceManager_OpenRawDir(mgr, name.c_str());
-  if (dir == nullptr) {
-    OHOS_LOG_ERROR("Missing rawfile directory %{public}s", name.c_str());
-    return false;
-  }
-  bool ok = true;
-  const int count = OH_ResourceManager_GetRawFileCount(dir);
-  for (int i = 0; ok && i < count; i++) {
-    const std::string entry = OH_ResourceManager_GetRawFileName(dir, i);
-    const std::string child = name + "/" + entry;
-    const std::string child_dest = dest + "/" + entry;
-    ok = OH_ResourceManager_IsRawDir(mgr, child.c_str())
-             ? CopyRawDir(mgr, child, child_dest)
-             : CopyRawFile(mgr, child, child_dest);
-  }
-  OH_ResourceManager_CloseRawDir(dir);
-  return ok;
-}
-
-std::string ReadFile(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  std::stringstream contents;
-  contents << in.rdbuf();
-  return contents.str();
-}
-
-bool WriteFile(const std::string& path, const std::string& contents) {
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << contents;
-  return static_cast<bool>(out);
 }
 
 }  // namespace
 
-std::optional<OhosAppFiles> ExtractAppFiles(const NativeResourceManager* mgr,
-                                            const std::string& files_dir) {
-  const std::string root = files_dir + "/" + kFilesSubdir;
-  const OhosAppFiles files = {
-      .assets_path = root + "/" + kAssetsDir,
-  };
-  const std::string stamp_path = root + "/" + kBuildId;
+OhosAssetResolver::OhosAssetResolver(
+    std::shared_ptr<NativeResourceManager> resource_manager,
+    std::string assets_dir)
+    : resource_manager_(std::move(resource_manager)),
+      assets_dir_(std::move(assets_dir)) {
+  description_.struct_size = sizeof(FlutterAssetResolver);
+  description_.user_data = this;
+  description_.find_asset_callback = &OhosAssetResolver::FindAsset;
+}
 
-  const std::optional<std::string> build_id = ReadRawFile(mgr, kBuildId);
-  if (build_id.has_value() && ReadFile(stamp_path) == *build_id) {
-    return files;
+OhosAssetResolver::~OhosAssetResolver() = default;
+
+bool OhosAssetResolver::FindAsset(void* user_data,
+                                  const char* asset_name,
+                                  FlutterAsset* asset_out) {
+  auto* self = static_cast<OhosAssetResolver*>(user_data);
+  if (self == nullptr || !self->resource_manager_ || asset_name == nullptr ||
+      asset_out == nullptr) {
+    return false;
   }
 
-  OHOS_LOG_INFO("Extracting Flutter assets to %{public}s", root.c_str());
-  if (!RemoveTree(root) || !MakeDirs(root) ||
-      !CopyRawDir(mgr, kAssetsDir, files.assets_path)) {
-    return std::nullopt;
+  const NativeResourceManager* mgr = self->resource_manager_.get();
+  RawFile64* file = nullptr;
+  if (!self->assets_dir_.empty()) {
+    const std::string relative_path = self->assets_dir_ + "/" + asset_name;
+    file = OH_ResourceManager_OpenRawFile64(mgr, relative_path.c_str());
   }
-  if (RawFile* vmservice = OH_ResourceManager_OpenRawFile(mgr, kVmServiceDill);
-      vmservice != nullptr) {
-    OH_ResourceManager_CloseRawFile(vmservice);
-    if (!CopyRawFile(mgr, kVmServiceDill,
-                     files.assets_path + "/" + kVmServiceDill)) {
-      return std::nullopt;
+
+  // TODO(knopp): Remove this once switched to upstreamed flutter_tools (which
+  // should put vmservice_snapshot.dill in the assets directory)
+  if (file == nullptr) {
+    file = OH_ResourceManager_OpenRawFile64(mgr, asset_name);
+  }
+  if (file == nullptr) {
+    return false;
+  }
+  Defer close_file([&] { OH_ResourceManager_CloseRawFile64(file); });
+
+  const int64_t file_size = OH_ResourceManager_GetRawFileSize64(file);
+  if (file_size < 0) {
+    return false;
+  }
+
+  const size_t size = static_cast<size_t>(file_size);
+  if (size == 0) {
+    asset_out->data = nullptr;
+    asset_out->size = 0;
+    asset_out->user_data = nullptr;
+    asset_out->asset_free_callback = nullptr;
+    return true;
+  }
+
+  if (TryMapRawFile(file, asset_out)) {
+    return true;
+  }
+
+  auto buffer = std::make_unique<uint8_t[]>(size);
+  int64_t total_read = 0;
+  while (total_read < file_size) {
+    const int64_t n = OH_ResourceManager_ReadRawFile64(
+        file, buffer.get() + total_read, file_size - total_read);
+    if (n <= 0) {
+      OHOS_LOG_ERROR("Failed to read rawfile %{public}s", asset_name);
+      return false;
     }
+    total_read += n;
   }
-  if (build_id.has_value() && !WriteFile(stamp_path, *build_id)) {
-    return std::nullopt;
-  }
-  return files;
+
+  asset_out->data = buffer.get();
+  asset_out->size = size;
+  asset_out->user_data = buffer.release();
+  asset_out->asset_free_callback = &FreeAssetBuffer;
+  return true;
 }
 
 }  // namespace flutter
