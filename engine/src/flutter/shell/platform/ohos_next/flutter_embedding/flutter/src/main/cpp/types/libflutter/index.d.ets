@@ -14,3 +14,4 @@ export interface FlutterStartOptions {
 export const start: (options: FlutterStartOptions) => number;
 export const stop: (engineId: number) => boolean;
 export const isRunning: (engineId: number) => boolean;
+export const isDebuggerAttached: () => boolean;
