@@ -49,7 +49,6 @@ export default class DartExecutor {
     }
     this.engineId = flutter.start({
       resourceManager: this.context.resourceManager,
-      filesDir: this.context.filesDir,
       entrypoint: dartEntrypoint.dartEntrypointFunctionName,
       dartArgs: dartEntrypointArgs,
     });

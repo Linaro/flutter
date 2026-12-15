@@ -5,9 +5,7 @@
 import resourceManager from '@ohos.resourceManager';
 
 export interface FlutterStartOptions {
-  resourceManager?: resourceManager.ResourceManager;
-  filesDir?: string;
-  assetsPath?: string;
+  resourceManager: resourceManager.ResourceManager;
   aotLibrary?: string;
   entrypoint?: string;
   dartArgs?: Array<string>;

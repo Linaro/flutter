@@ -67,6 +67,7 @@ shared_library("flutter_shell_native") {
   sources = [
     "ohos_assets.cc",
     "ohos_assets.h",
+    "ohos_defer.h",
     "ohos_engine.cc",
     "ohos_engine.h",
     "ohos_logging.h",

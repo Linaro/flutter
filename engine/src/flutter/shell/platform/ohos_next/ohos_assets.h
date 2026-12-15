@@ -7,22 +7,38 @@
 
 #include <rawfile/raw_file_manager.h>
 
-#include <optional>
+#include <memory>
 #include <string>
+
+#include "flutter/shell/platform/embedder/embedder.h"
 
 namespace flutter {
 
-// Files the embedder API reads from disk.
-struct OhosAppFiles {
-  std::string assets_path;
-};
+// Serves Flutter assets directly from the HAP's resources/rawfile via the
+// embedder's FlutterAssetResolver C API without extracting them to disk.
+// Must outlive the FlutterEngine instance (destroyed after
+// FlutterEngineShutdown returns).
+class OhosAssetResolver {
+ public:
+  OhosAssetResolver(std::shared_ptr<NativeResourceManager> resource_manager,
+                    std::string assets_dir = "flutter_assets");
+  ~OhosAssetResolver();
 
-// Extracts `flutter_assets/` (and optional debug `vmservice_snapshot.dill`)
-// from the HAP's resources/rawfile into `files_dir/flutter/`. If
-// `rawfile/flutter_ohos_build_id` is present and matches the previously
-// extracted stamp, extraction is skipped.
-std::optional<OhosAppFiles> ExtractAppFiles(const NativeResourceManager* mgr,
-                                            const std::string& files_dir);
+  OhosAssetResolver(const OhosAssetResolver&) = delete;
+  OhosAssetResolver& operator=(const OhosAssetResolver&) = delete;
+
+  // Returns the C descriptor to pass to FlutterProjectArgs.
+  const FlutterAssetResolver* GetDescription() const { return &description_; }
+
+ private:
+  static bool FindAsset(void* user_data,
+                        const char* asset_name,
+                        FlutterAsset* asset_out);
+
+  std::shared_ptr<NativeResourceManager> resource_manager_;
+  std::string assets_dir_;
+  FlutterAssetResolver description_ = {};
+};
 
 }  // namespace flutter
 

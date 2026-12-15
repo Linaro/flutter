@@ -96,7 +96,7 @@ bool GetStringArrayProperty(napi_env env,
 // start(options): number
 //
 // options:
-//   - { resourceManager, filesDir } OR { assetsPath }
+//   - resourceManager: ResourceManager
 //   - aotLibrary?: string
 //   - entrypoint?: string
 //   - dartArgs?: string[]
@@ -111,36 +111,21 @@ napi_value Start(napi_env env, napi_callback_info info) {
   }
 
   OhosEngineConfig config;
-  const bool has_direct_paths =
-      GetStringProperty(env, options, "assetsPath", &config.assets_path);
-
-  if (!has_direct_paths) {
-    std::string files_dir;
-    napi_value js_resource_manager = nullptr;
-    if (!GetStringProperty(env, options, "filesDir", &files_dir) ||
-        napi_get_named_property(env, options, "resourceManager",
-                                &js_resource_manager) != napi_ok) {
-      napi_throw_error(env, nullptr,
-                       "start() requires either {assetsPath} or "
-                       "{resourceManager, filesDir}");
-      return nullptr;
-    }
-    NativeResourceManager* resource_manager =
-        OH_ResourceManager_InitNativeResourceManager(env, js_resource_manager);
-    if (resource_manager == nullptr) {
-      napi_throw_error(env, nullptr,
-                       "resourceManager is not a valid ResourceManager");
-      return nullptr;
-    }
-    const std::optional<OhosAppFiles> files =
-        ExtractAppFiles(resource_manager, files_dir);
-    OH_ResourceManager_ReleaseNativeResourceManager(resource_manager);
-    if (!files.has_value()) {
-      napi_throw_error(env, nullptr, "Failed to extract Flutter assets");
-      return nullptr;
-    }
-    config.assets_path = files->assets_path;
+  napi_value js_resource_manager = nullptr;
+  if (napi_get_named_property(env, options, "resourceManager",
+                              &js_resource_manager) != napi_ok) {
+    napi_throw_error(env, nullptr, "start() requires {resourceManager}");
+    return nullptr;
   }
+  NativeResourceManager* raw_mgr =
+      OH_ResourceManager_InitNativeResourceManager(env, js_resource_manager);
+  if (raw_mgr == nullptr) {
+    napi_throw_error(env, nullptr,
+                     "resourceManager is not a valid ResourceManager");
+    return nullptr;
+  }
+  config.resource_manager = std::shared_ptr<NativeResourceManager>(
+      raw_mgr, &OH_ResourceManager_ReleaseNativeResourceManager);
 
   GetStringProperty(env, options, "aotLibrary", &config.aot_library);
   GetStringProperty(env, options, "entrypoint", &config.custom_dart_entrypoint);

@@ -6,6 +6,7 @@
 
 #include <dlfcn.h>
 
+#include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
 
 namespace flutter {
@@ -66,7 +67,12 @@ bool OhosEngine::Start() {
 
   FlutterProjectArgs args = {};
   args.struct_size = sizeof(FlutterProjectArgs);
-  args.assets_path = config_.assets_path.c_str();
+
+  if (config_.resource_manager != nullptr) {
+    asset_resolver_ = std::make_unique<OhosAssetResolver>(
+        config_.resource_manager, config_.rawfile_assets_dir);
+    args.asset_resolver = asset_resolver_->GetDescription();
+  }
 
   // The engine skips argv[0]. Use icudtl.dat statically linked into
   // libflutter.so.
@@ -135,8 +141,7 @@ bool OhosEngine::Start() {
     return false;
   }
 
-  OHOS_LOG_INFO("Headless Flutter engine started (assets=%{public}s)",
-                config_.assets_path.c_str());
+  OHOS_LOG_INFO("Headless Flutter engine started");
   return true;
 }
 
@@ -147,6 +152,7 @@ void OhosEngine::Shutdown() {
     OHOS_LOG_INFO("Headless Flutter engine stopped");
   }
   platform_task_runner_.reset();
+  asset_resolver_.reset();
   if (aot_library_ != nullptr) {
     dlclose(aot_library_);
     aot_library_ = nullptr;
