@@ -94,6 +94,9 @@ class ConfigCommand extends FlutterCommand<ConfigCommandContext>
       help: 'The relative path to override a projects build directory.',
       valueHelp: 'out/',
     );
+    parser.addOption('ohos-sdk', help: 'The OpenHarmony SDK directory.');
+    parser.addOption('ohpm-home', help: 'The ohpm tool directory.');
+    parser.addOption('signTool-home', help: 'The sign tool directory.');
     parser.addFlag(
       FlutterGlobalOptions.kMachineFlag,
       negatable: false,
@@ -347,6 +350,18 @@ class ConfigCommand extends FlutterCommand<ConfigCommandContext>
       );
 
       await settings.selectSettings();
+    }
+
+    if (argResults!.wasParsed('ohos-sdk')) {
+      _updateConfig('ohos-sdk', stringArg('ohos-sdk'));
+    }
+
+    if (argResults!.wasParsed('ohpm-home')) {
+      _updateConfig('ohpm-home', stringArg('ohpm-home'));
+    }
+
+    if (argResults!.wasParsed('signTool-home')) {
+      _updateConfig('signTool-home', stringArg('signTool-home'));
     }
 
     if (argResults!.wasParsed('build-dir')) {

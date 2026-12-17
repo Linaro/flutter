@@ -259,6 +259,10 @@ class KernelSnapshot extends Target {
       case TargetPlatform.linux_riscv64:
       case TargetPlatform.tester:
       case TargetPlatform.web_javascript:
+      case TargetPlatform.ohos:
+      case TargetPlatform.ohos_arm:
+      case TargetPlatform.ohos_arm64:
+      case TargetPlatform.ohos_x64:
         forceLinkPlatform = false;
       case TargetPlatform.unsupported:
         TargetPlatform.throwUnsupportedTarget();
@@ -271,6 +275,7 @@ class KernelSnapshot extends Target {
       .ios => 'ios',
       .linux => 'linux',
       .windows => 'windows',
+      .ohos => 'ohos',
       .tester || .web => null,
       .unsupported => TargetPlatform.throwUnsupportedTarget(),
     };

@@ -28,8 +28,12 @@ import '../template.dart';
 import '../windows/visual_studio.dart';
 import 'build_aar.dart';
 import 'build_apk.dart';
+import 'build_app.dart';
 import 'build_appbundle.dart';
 import 'build_bundle.dart';
+import 'build_hap.dart';
+import 'build_har.dart';
+import 'build_hsp.dart';
 import 'build_ios.dart';
 import 'build_ios_framework.dart';
 import 'build_linux.dart';
@@ -192,6 +196,18 @@ class BuildCommand extends FlutterCommand<FlutterCommandContext> {
         verboseHelp: verboseHelp,
         visualStudio: VisualStudio(toolContext: toolContext),
       ),
+    );
+    _addSubcommand(
+      BuildHapCommand(logger: context.logger, context: context, verboseHelp: verboseHelp),
+    );
+    _addSubcommand(
+      BuildHarCommand(logger: context.logger, context: context, verboseHelp: verboseHelp),
+    );
+    _addSubcommand(
+      BuildHspCommand(logger: context.logger, context: context, verboseHelp: verboseHelp),
+    );
+    _addSubcommand(
+      BuildAppCommand(logger: context.logger, context: context, verboseHelp: verboseHelp),
     );
   }
 

@@ -3,9 +3,11 @@
 // found in the LICENSE file.
 
 import 'dart:collection';
+import 'dart:io' as io;
 
 import 'package:flutter_tools_core/flutter_tools_core.dart';
 import 'package:glob/glob.dart';
+import 'package:json5/json5.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:process/process.dart';
@@ -36,11 +38,14 @@ import 'dart/package_map.dart';
 import 'features.dart';
 import 'flutter_manifest.dart';
 import 'flutter_plugins.dart';
+import 'globals.dart' as globals;
 import 'ios/plist_parser.dart';
 import 'ios/xcodeproj.dart';
 import 'macos/cocoapods.dart';
 import 'macos/xcode.dart';
 import 'migrations/analysis_options_migration.dart';
+import 'ohos/application_package.dart';
+import 'ohos/hvigor_utils.dart' as hvigor;
 import 'package_graph.dart';
 import 'platform_plugins.dart';
 import 'project_validator_result.dart';
@@ -52,6 +57,7 @@ export 'xcode_project.dart';
 
 /// Enum for each officially supported platform.
 enum SupportedPlatform {
+  ohos,
   android,
   ios,
   linux,
@@ -519,8 +525,21 @@ class FlutterProject {
   /// The Fuchsia sub project of this project.
   late final fuchsia = FuchsiaProject._(this);
 
+  /// The Ohos sub project of this project.
+  late final OhosProject ohos = OhosProject._(this);
+
   /// The `pubspec.yaml` file of this project.
   File get pubspecFile => directory.childFile('pubspec.yaml');
+
+  /// The `.packages` file of this project.
+  File get packagesFile => directory.childFile('.packages');
+
+  /// The `package_config.json` file of the project.
+  ///
+  /// This is the replacement for .packages which contains language
+  /// version information.
+  File get packageConfigFile =>
+      directory.childDirectory('.dart_tool').childFile('package_config.json');
 
   /// The `.metadata` file of this project.
   File get metadataFile => directory.childFile('.metadata');
@@ -625,6 +644,7 @@ class FlutterProject {
       if (linux.existsSync()) SupportedPlatform.linux,
       if (windows.existsSync()) SupportedPlatform.windows,
       if (fuchsia.existsSync()) SupportedPlatform.fuchsia,
+      if (ohos.existsSync()) SupportedPlatform.ohos,
     ];
   }
 
@@ -720,6 +740,7 @@ class FlutterProject {
       templateRenderer: templateRenderer,
       windowsPlatform: featureFlags.isWindowsEnabled && windows.existsSync(),
       webPlatform: featureFlags.isWebEnabled && web.existsSync(),
+      ohosPlatform: featureFlags.isOhosEnabled && ohos.existsSync(),
       deprecationBehavior: deprecationBehavior,
       releaseMode: releaseMode,
       pubspecCache: pubspecCache,
@@ -750,6 +771,7 @@ class FlutterProject {
     bool macOSPlatform = false,
     bool windowsPlatform = false,
     bool webPlatform = false,
+    bool ohosPlatform = false,
     DeprecationBehavior deprecationBehavior = DeprecationBehavior.none,
     PubspecCache? pubspecCache,
     PackageGraph? packageGraph,
@@ -774,7 +796,8 @@ class FlutterProject {
         linuxPlatform ||
         macOSPlatform ||
         windowsPlatform ||
-        webPlatform;
+        webPlatform ||
+        ohosPlatform;
     if (isPlugin || !anyPlatformEnabled) {
       return;
     }
@@ -821,6 +844,9 @@ class FlutterProject {
         templateRenderer: templateRenderer,
       );
     }
+    if (ohosPlatform) {
+      await ohos.ensureReadyForPlatformSpecificTooling();
+    }
     await injectPlugins(
       this,
       analytics: analytics,
@@ -830,6 +856,7 @@ class FlutterProject {
       iosPlatform: iosPlatform,
       linuxPlatform: linuxPlatform,
       macOSPlatform: macOSPlatform,
+      ohosPlatform: ohosPlatform,
       releaseMode: releaseMode,
       templateRenderer: templateRenderer,
       toolContext: toolContext,
@@ -1725,3 +1752,263 @@ String? versionToParsableString(Version? version) {
 abstract interface class FlutterProjectFactoryProvider {
   FlutterProjectFactory get projectFactory;
 }
+
+/// The Ohos sub project.
+class OhosProject extends FlutterProjectPlatform {
+  OhosProject._(this.parent);
+
+  OhosBuildData get _initOhosBuildData {
+    _ohosBuildDataIns = OhosBuildData.parseOhosBuildData(this, globals.logger);
+    return _ohosBuildDataIns!;
+  }
+
+  static const String kBuildProfileName = 'build-profile.json5';
+  static const String kFlutterModuleName = 'flutter_module';
+
+  final FlutterProject parent;
+
+  OhosBuildData? _ohosBuildDataIns;
+
+  OhosBuildData get ohosBuildData => _ohosBuildDataIns ?? _initOhosBuildData;
+
+  /// True if the parent Flutter project is a module.
+  bool get isModule => parent.isModule;
+
+  /// True if the parent Flutter project is a plugin.
+  bool get isPlugin => parent.isPlugin;
+
+  /// The directory in the project that is managed by Flutter.
+  Directory get managedDirectory => flutterModuleDirectory.childDirectory('src/main/ets/plugins');
+
+  /// Whether this flutter project has a ohos sub-project.
+  @override
+  bool existsSync() {
+    return parent.isModule || editableHostAppDirectory.existsSync();
+  }
+
+  @override
+  String get pluginConfigKey => OhosPlugin.kConfigKey;
+
+  Directory get ohosRoot {
+    if (!isModule || editableHostAppDirectory.existsSync()) {
+      return editableHostAppDirectory;
+    }
+    return ephemeralDirectory;
+  }
+
+  Directory get ephemeralDirectory => parent.directory.childDirectory('.ohos');
+
+  Directory get editableHostAppDirectory => parent.directory.childDirectory('ohos');
+
+  String get flutterModuleName => isModule ? kFlutterModuleName : mainModuleName;
+
+  String get mainModuleName => ohosBuildData.moduleInfo.mainModuleName;
+
+  Directory get flutterModuleDirectory {
+    if (isModule) {
+      return ephemeralDirectory.childDirectory(kFlutterModuleName);
+    }
+    return editableHostAppDirectory.childDirectory(mainModuleName);
+  }
+
+  Directory get mainModuleDirectory {
+    return globals.fs.directory(
+      globals.fs.path.join(ohosRoot.path, ohosBuildData.moduleInfo.mainModuleSrcPath),
+    );
+  }
+
+  List<Directory> get moduleDirectorys {
+    final List<Directory> list = ohosBuildData.moduleInfo.moduleList
+        .map((OhosModule e) => globals.fs.path.join(ohosRoot.path, e.srcPath))
+        .map((String path) => globals.fs.directory(path))
+        .toList();
+    return list;
+  }
+
+  List<Directory> get ohModulesCacheDirectorys {
+    const OH_MODULES_NAME = 'oh_modules';
+    final List<Directory> list = moduleDirectorys
+        .map((Directory e) => e.childDirectory('build'))
+        .toList();
+    list.add(ohosRoot.childDirectory('build'));
+    list.addAll(moduleDirectorys.map((Directory e) => e.childDirectory(OH_MODULES_NAME)));
+    list.add(ohosRoot.childDirectory(OH_MODULES_NAME));
+    return list;
+  }
+
+  Future<void> deleteOhModulesCache() async {
+    for (final Directory element in ohModulesCacheDirectorys) {
+      if (element.existsSync()) {
+        element.deleteSync(recursive: true);
+      }
+    }
+  }
+
+  File getAppJsonFile() => ohosRoot.childDirectory('AppScope').childFile('app.json5');
+
+  File getBuildProfileFile() => ohosRoot.childFile(kBuildProfileName);
+
+  File getModuleJsonFile() =>
+      mainModuleDirectory.childDirectory('src').childDirectory('main').childFile('module.json5');
+
+  File getSignedHapFile(String flavor) {
+    return OhosProject.getSignedFile(
+      modulePath: mainModuleDirectory.path,
+      moduleName: mainModuleName,
+      flavor: flavor,
+    );
+  }
+
+  static File getSignedFile({
+    required String modulePath,
+    String moduleName = 'entry',
+    String flavor = 'default',
+    OhosFileType type = OhosFileType.hap,
+    bool throwOnMissing = false,
+    bool shouldCodesign = true,
+  }) {
+    final Directory moduleDir = globals.fs.directory(modulePath);
+    File targetFile;
+    final signedSuffix = shouldCodesign ? 'signed' : 'unsigned';
+    if (type != OhosFileType.app) {
+      final String? fileName = _readFromModule(moduleDir.childFile(kBuildProfileName), flavor);
+      targetFile = moduleDir
+          .childDirectory('build')
+          .childDirectory(flavor)
+          .childDirectory('outputs')
+          .childDirectory(flavor)
+          .childFile(
+            fileName != null
+                ? '$fileName.${type.name}'
+                : '$moduleName-$flavor-$signedSuffix.${type.name}',
+          );
+    } else {
+      final String? fileName = _readFromProject(
+        moduleDir.parent.childFile(kBuildProfileName),
+        flavor,
+      );
+      targetFile = moduleDir.parent
+          .childDirectory('build')
+          .childDirectory('outputs')
+          .childDirectory(flavor)
+          .childFile(
+            fileName != null ? '$fileName.${type.name}' : 'ohos-$flavor-$signedSuffix.${type.name}',
+          );
+    }
+
+    if (throwOnMissing && !targetFile.existsSync()) {
+      throwToolExit(
+        'Hvigor build failed to produce an ${type.name} file. '
+        "It's likely that this file was generated under $modulePath, "
+        "but the tool couldn't find it: $targetFile",
+      );
+    }
+    return targetFile;
+  }
+
+  File get localPropertiesFile => ohosRoot.childFile('local.properties');
+
+  File get ephemeralLocalPropertiesFile => ephemeralDirectory.childFile('local.properties');
+
+  SettingsFile get settings => isModule
+      ? (ephemeralLocalPropertiesFile.existsSync()
+            ? SettingsFile.parseFromFile(ephemeralLocalPropertiesFile)
+            : SettingsFile())
+      : (localPropertiesFile.existsSync()
+            ? SettingsFile.parseFromFile(localPropertiesFile)
+            : SettingsFile());
+
+  Future<void> ensureReadyForPlatformSpecificTooling({
+    DeprecationBehavior deprecationBehavior = DeprecationBehavior.none,
+  }) async {
+    if (isModule && _shouldRegenerateFromTemplate()) {
+      await _regenerateLibrary();
+      if (!editableHostAppDirectory.existsSync()) {
+        await _overwriteFromTemplate(
+          globals.fs.path.join('module', 'ohos', 'host_app_common'),
+          ephemeralDirectory,
+        );
+      }
+    }
+    hvigor.updateLocalProperties(project: parent);
+    hvigor.installHvigorPlugin(parent.ohos);
+  }
+
+  Future<void> _regenerateLibrary() async {
+    ErrorHandlingFileSystem.deleteIfExists(ephemeralDirectory, recursive: true);
+    await _overwriteFromTemplate(
+      globals.fs.path.join('module', 'ohos', 'module_library'),
+      ephemeralDirectory,
+    );
+    await _overwriteFromTemplate(
+      globals.fs.path.join('module', 'ohos', 'hvigor_plugin'),
+      ephemeralDirectory,
+    );
+    await _overwriteFromTemplate(
+      globals.fs.path.join('module', 'ohos', 'host_config'),
+      ephemeralDirectory,
+    );
+  }
+
+  bool _shouldRegenerateFromTemplate() {
+    if (ephemeralDirectory.existsSync() &&
+        io.FileSystemEntity.isLinkSync(ephemeralDirectory.path)) {
+      return false;
+    }
+
+    return globals.fsUtils.isOlderThanReference(
+          entity: ephemeralDirectory,
+          referenceFile: parent.pubspecFile,
+        ) ||
+        globals.cache.isOlderThanToolsStamp(ephemeralDirectory);
+  }
+
+  Future<void> _overwriteFromTemplate(String path, Directory target) async {
+    final Template template = await Template.fromName(
+      path,
+      fileSystem: globals.fs,
+      templateLocator: globals.templateLocator,
+      templateManifest: null,
+      logger: globals.logger,
+      templateRenderer: globals.templateRenderer,
+    );
+    final String ohosIdentifier =
+        parent.manifest.ohosBundleName ?? 'com.example.${parent.manifest.appName}';
+    template.render(target, <String, Object>{
+      'ohosIdentifier': ohosIdentifier,
+      'projectName': parent.manifest.appName,
+      'ohosSdk': ohosIdentifier,
+    }, printStatusWhenWriting: false);
+  }
+
+  static String? _readFromProject(File buildProfileFile, String flavor) {
+    if (!buildProfileFile.existsSync()) {
+      return null;
+    }
+    final buildProfile = JSON5.parse(buildProfileFile.readAsStringSync()) as Map<String, dynamic>;
+    final app = buildProfile['app'] as Map<String, dynamic>;
+    final products = app['products'] as List<dynamic>?;
+    final target = products?.firstWhere((dynamic item) {
+      final module = item as Map<String, dynamic>;
+      return module['name'] as String == flavor;
+    }, orElse: () => null) as Map<String, dynamic>?;
+    final output = target?['output'] as Map<String, dynamic>?;
+    return output?['artifactName'] as String?;
+  }
+
+  static String? _readFromModule(File buildProfileFile, String flavor) {
+    if (!buildProfileFile.existsSync()) {
+      return null;
+    }
+    final buildProfile = JSON5.parse(buildProfileFile.readAsStringSync()) as Map<String, dynamic>;
+    final products = buildProfile['targets'] as List<dynamic>?;
+    final target = products?.firstWhere((dynamic item) {
+      final module = item as Map<String, dynamic>;
+      return module['name'] as String == flavor;
+    }, orElse: () => null) as Map<String, dynamic>?;
+    final output = target?['output'] as Map<String, dynamic>?;
+    return output?['artifactName'] as String?;
+  }
+}
+
+enum OhosFileType { app, hap, har, hsp }

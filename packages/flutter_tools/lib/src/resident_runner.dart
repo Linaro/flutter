@@ -1893,7 +1893,7 @@ Future<String?> getMissingPackageHintForPlatform(
       return 'Is your project missing an $manifestPath?\nConsider running "flutter create ." to create one.';
     case .ios:
       return 'Is your project missing an ios/Runner/Info.plist?\nConsider running "flutter create ." to create one.';
-    case .macos || .fuchsia || .linux || .tester || .web || .windows:
+    case .macos || .fuchsia || .linux || .ohos || .tester || .web || .windows:
       return null;
     case .unsupported:
       TargetPlatform.throwUnsupportedTarget();
@@ -2232,6 +2232,7 @@ String nextPlatform(String currentPlatform) {
     'macOS',
     'linux',
     'fuchsia',
+    'ohos',
   ];
   // dart format on
   final int index = platforms.indexOf(currentPlatform);

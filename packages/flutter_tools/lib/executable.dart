@@ -56,6 +56,7 @@ import 'src/context/tool_dependencies.dart';
 import 'src/experimental/extension_build_manager.dart';
 import 'src/experimental/extension_discovery.dart';
 import 'src/features.dart';
+import 'src/globals.dart' as globals;
 import 'src/hook_runner.dart';
 // Files in `isolated` are intentionally excluded from google3 tooling.
 import 'src/isolated/build_targets.dart';
@@ -187,6 +188,7 @@ Future<void> main(List<String> args) async {
       webRunnerFactory: DwdsWebRunnerFactory(),
     ),
   );
+  globals.initGlobals(toolDependencies);
 
   await runner.run(
     args,

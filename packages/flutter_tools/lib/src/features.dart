@@ -9,6 +9,7 @@ import 'package:meta/meta.dart';
 
 /// All current Flutter feature flags.
 const allFlutterFeatures = <Feature>[
+  flutterOhosFeature,
   flutterWebFeature,
   flutterLinuxDesktopFeature,
   flutterMacOSDesktopFeature,
@@ -45,6 +46,9 @@ const allFlutterFeatures = <Feature>[
 abstract class FeatureFlags {
   /// const constructor so that subclasses can be const.
   const FeatureFlags();
+
+  /// Whether flutter desktop for ohos is enabled.
+  bool get isOhosEnabled => true;
 
   /// Whether flutter desktop for linux is enabled.
   bool get isLinuxEnabled;
@@ -173,6 +177,15 @@ const flutterWindowsDesktopFeature = Feature.fullyEnabled(
   name: 'support for desktop on Windows',
   configSetting: 'enable-windows-desktop',
   environmentOverride: 'FLUTTER_WINDOWS',
+);
+
+/// The [Feature] for Ohos devices.
+const flutterOhosFeature = Feature(
+  name: 'Flutter for Ohos',
+  configSetting: 'enable-ohos',
+  master: FeatureChannelSetting(available: true, enabledByDefault: true),
+  beta: FeatureChannelSetting(available: true, enabledByDefault: true),
+  stable: FeatureChannelSetting(available: true, enabledByDefault: true),
 );
 
 /// The [Feature] for Android devices.

@@ -1629,6 +1629,8 @@ DevelopmentArtifact? artifactFromTargetPlatform(
       return null;
     case .ios:
       return DevelopmentArtifact.iOS;
+    case .ohos:
+      return null;
     case .macos:
       if (featureFlags.isMacOSEnabled) {
         return DevelopmentArtifact.macOS;

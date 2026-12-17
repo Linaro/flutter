@@ -64,6 +64,7 @@ dependencies:
   http_multi_server: 3.2.3
   convert: 3.1.2
   async: 2.13.1
+  json5: ^0.8.0
   unified_analytics: 8.4.0
   pubspec_parse: 1.7.0
 

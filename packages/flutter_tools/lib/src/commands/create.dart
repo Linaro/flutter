@@ -32,6 +32,7 @@ import '../ios/code_signing.dart';
 import '../ios/plist_parser.dart';
 import '../macos/cocoapods.dart';
 import '../macos/swift_packages.dart';
+import '../ohos/hvigor_utils.dart' as hvigor;
 import '../project.dart';
 import '../runner/flutter_command.dart';
 import '../template.dart';
@@ -432,8 +433,9 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
     final bool includeLinux;
     final bool includeMacos;
     final bool includeWindows;
+    final bool includeOhos;
     if (template == FlutterTemplateType.module) {
-      // The module template only supports iOS and Android.
+      // The module template only supports iOS 、Android And OpenHarmony
       includeIos = true;
       includeAndroid = true;
       includeWeb = false;
@@ -441,6 +443,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       includeMacos = false;
       includeWindows = false;
       includeDarwin = false;
+      includeOhos = true;
     } else if (template == FlutterTemplateType.package ||
         template == FlutterTemplateType.packageFfi) {
       // The package and package_ffi templates do not support any platform at the root.
@@ -451,6 +454,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       includeMacos = false;
       includeWindows = false;
       includeDarwin = false;
+      includeOhos = false;
     } else {
       final bool darwinRequested = platforms.contains('darwin');
       final bool darwinSupported =
@@ -477,6 +481,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       includeWeb = featureFlags.isWebEnabled && platforms.contains('web');
       includeLinux = featureFlags.isLinuxEnabled && platforms.contains('linux');
       includeWindows = featureFlags.isWindowsEnabled && platforms.contains('windows');
+      includeOhos = featureFlags.isOhosEnabled && platforms.contains('ohos');
     }
 
     String? developmentTeam;
@@ -518,6 +523,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       linux: includeLinux,
       macos: includeMacos,
       windows: includeWindows,
+      ohos: includeOhos,
       dartSdkVersionBounds: '^$dartSdk',
       implementationTests: boolArg('implementation-tests'),
       agpVersion: gradle.templateAndroidGradlePluginVersion,
@@ -639,6 +645,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
         templateRenderer: templateRenderer,
         windowsPlatform: includeWindows,
         webPlatform: includeWeb,
+        ohosPlatform: includeOhos,
       );
     }
     if (sampleCode != null) {
@@ -878,12 +885,21 @@ Your $application code is in $relativeAppMain.
       );
     }
 
+    final generateOhos = templateContext['ohos'] == true;
+    if (generateOhos) {
+      hvigor.updateLocalProperties(project: project);
+    }
+
     final organization =
         templateContext['organization']! as String; // Required to make the context.
     final androidPluginIdentifier = templateContext['androidIdentifier'] as String?;
     final exampleProjectName = '${projectName}_example';
     templateContext['projectName'] = exampleProjectName;
     templateContext['androidIdentifier'] = CreateBase.createAndroidIdentifier(
+      organization,
+      exampleProjectName,
+    );
+    templateContext['ohosIdentifier'] = CreateBase.createAndroidIdentifier(
       organization,
       exampleProjectName,
     );
@@ -963,6 +979,11 @@ Your $application code is in $relativeAppMain.
         requireAndroidSdk: false,
         cache: context.cache,
       );
+    }
+
+    final generateOhos = templateContext['ohos'] == true;
+    if (generateOhos) {
+      hvigor.updateLocalProperties(project: project);
     }
 
     final projectName = templateContext['projectName'] as String?;

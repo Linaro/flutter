@@ -45,6 +45,7 @@ import 'macos/cocoapods_validator.dart';
 import 'macos/macos_workflow.dart';
 import 'macos/xcode.dart';
 import 'macos/xcode_validator.dart';
+import 'ohos/ohos_doctor.dart';
 import 'proxy_validator.dart';
 import 'tester/flutter_tester.dart';
 import 'version.dart';
@@ -196,6 +197,7 @@ class _DefaultDoctorValidatorsProvider implements DoctorValidatorsProvider {
         operatingSystemUtils: os,
         featureFlags: featureFlags,
       ),
+      ?ohosValidator,
       if (platform.isWindows)
         WindowsVersionValidator(
           operatingSystemUtils: os,

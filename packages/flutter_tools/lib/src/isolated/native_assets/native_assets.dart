@@ -1019,6 +1019,8 @@ OS getNativeOSFromTargetPlatform(TargetPlatform platform) {
       return OS.fuchsia;
     case .android:
       return OS.android;
+    case .ohos:
+      return OS.linux;
     case .tester:
       if (const LocalPlatform().isMacOS) {
         return OS.macOS;

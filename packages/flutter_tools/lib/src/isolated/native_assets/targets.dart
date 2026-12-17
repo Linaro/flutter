@@ -101,6 +101,11 @@ sealed class AssetBuildTarget {
         return _webTarget(supportedAssetTypes);
       case TargetPlatform.tester:
         return _flutterTesterTarget(supportedAssetTypes, visualStudio: visualStudio);
+      case TargetPlatform.ohos:
+      case TargetPlatform.ohos_arm:
+      case TargetPlatform.ohos_arm64:
+      case TargetPlatform.ohos_x64:
+        return const <AssetBuildTarget>[];
       case TargetPlatform.fuchsia_arm64:
       case TargetPlatform.fuchsia_x64:
       case TargetPlatform.unsupported:
@@ -518,6 +523,10 @@ List<CpuArch> _androidArchs(TargetPlatform targetPlatform, String? androidArchsE
     case TargetPlatform.web_javascript:
     case TargetPlatform.windows_x64:
     case TargetPlatform.windows_arm64:
+    case TargetPlatform.ohos:
+    case TargetPlatform.ohos_arm:
+    case TargetPlatform.ohos_arm64:
+    case TargetPlatform.ohos_x64:
     case TargetPlatform.unsupported:
       throwToolExit('Unsupported Android target platform: $targetPlatform.');
   }
