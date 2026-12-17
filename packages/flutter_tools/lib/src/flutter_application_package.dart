@@ -6,12 +6,15 @@ import 'android/android_sdk.dart';
 import 'android/application_package.dart';
 import 'application_package.dart';
 import 'base/file_system.dart';
+import 'base/process.dart';
 import 'build_info.dart';
 import 'context/tool_context.dart';
+import 'globals.dart' as globals;
 import 'ios/application_package.dart';
 import 'ios/plist_parser.dart';
 import 'linux/application_package.dart';
 import 'macos/application_package.dart';
+import 'ohos/application_package.dart';
 import 'project.dart';
 import 'template.dart';
 import 'tester/flutter_tester.dart';
@@ -102,6 +105,31 @@ class FlutterApplicationPackageFactory extends ApplicationPackageFactory {
         return applicationBinary == null
             ? WindowsApp.fromWindowsProject(_currentProject().windows, toolContext: _toolContext)
             : WindowsApp.fromPrebuiltApp(applicationBinary, toolContext: _toolContext);
+      case .ohos:
+        final processUtils = ProcessUtils(
+          logger: _toolContext.logger,
+          processManager: _toolContext.processManager,
+        );
+        if (applicationBinary == null) {
+          return OhosHap.fromOhosProject(
+            _currentProject().ohos,
+            processManager: _toolContext.processManager,
+            processUtils: processUtils,
+            logger: _toolContext.logger,
+            ohosSdk: globals.ohosSdk,
+            userMessages: _toolContext.userMessages,
+            fileSystem: _toolContext.fs,
+            buildInfo: buildInfo,
+          );
+        }
+        return OhosHap.fromHap(
+          applicationBinary,
+          ohosSdk: globals.ohosSdk!,
+          processManager: _toolContext.processManager,
+          logger: _toolContext.logger,
+          userMessages: _toolContext.userMessages,
+          processUtils: processUtils,
+        );
       case .fuchsia || .unsupported:
         TargetPlatform.throwUnsupportedTarget();
     }

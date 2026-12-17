@@ -16,6 +16,7 @@ import 'base/logger.dart';
 import 'base/utils.dart';
 import 'convert.dart';
 import 'device.dart';
+import 'ohos/hdc_server.dart';
 import 'project.dart';
 import 'version.dart';
 
@@ -147,6 +148,11 @@ Future<io.WebSocket> _defaultOpenChannel(
   while (socket == null) {
     attempts += 1;
     try {
+      final String? hdcServerHost = getHdcServerHost();
+      if (hdcServerHost != null) {
+        url = url.replaceAll('127.0.0.1', hdcServerHost);
+        logger.printStatus('io.WebSocket.connect change url to $url');
+      }
       socket = await constructor(url, compression: compression, logger: logger);
     } on io.IOException catch (e) {
       await handleError(e);

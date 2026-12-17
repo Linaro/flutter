@@ -607,7 +607,7 @@ class MDnsVmServiceDiscovery {
           'under System Preferences > Network > iPhone USB. '
           'See https://github.com/flutter/flutter/issues/46698 for details.',
         );
-      case .android || .macos || .fuchsia || .linux || .tester || .web || .windows:
+      case .android || .macos || .fuchsia || .linux || .ohos || .tester || .web || .windows:
         _logger.printTrace('No interface with an ipv4 link local address was found.');
       case .unsupported:
         TargetPlatform.throwUnsupportedTarget();

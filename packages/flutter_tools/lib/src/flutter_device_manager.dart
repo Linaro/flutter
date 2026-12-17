@@ -23,12 +23,14 @@ import 'experimental/extension_artifact_manager.dart';
 import 'experimental/extension_build_manager.dart';
 import 'experimental/extension_device_manager.dart';
 import 'experimental/extension_manager.dart';
+import 'globals.dart' as globals;
 import 'ios/devices.dart';
 import 'ios/simulators.dart';
 import 'linux/linux_device.dart';
 import 'macos/macos_device.dart';
 import 'macos/macos_ipad_device.dart';
 import 'macos/xcdevice.dart';
+import 'ohos/ohos_device_discovery.dart';
 import 'tester/flutter_tester.dart';
 import 'web/web_device.dart';
 import 'windows/windows_device.dart';
@@ -88,6 +90,13 @@ class FlutterDeviceManager extends DeviceManager {
         processManager: processManager,
         userMessages: userMessages,
       ),
+      if (globals.ohosWorkflow != null)
+        OhosDevices(
+          logger: logger,
+          ohosSdk: globals.ohosSdk,
+          processManager: processManager,
+          ohosWorkflow: globals.ohosWorkflow!,
+        ),
       IOSDevices(
         platform: platform,
         xcdevice: _context.xcdevice,

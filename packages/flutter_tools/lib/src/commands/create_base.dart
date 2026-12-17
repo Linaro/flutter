@@ -18,13 +18,14 @@ import '../base/utils.dart';
 import '../cache.dart';
 import '../convert.dart';
 import '../flutter_project_metadata.dart';
+import '../globals.dart' as globals;
 import '../isolated/mustache_template.dart';
 import '../project.dart';
 import '../runner/flutter_command.dart';
 import '../template.dart';
 import '../version.dart';
 
-const _kAvailablePlatforms = <String>['ios', 'android', 'windows', 'linux', 'macos', 'web'];
+const _kAvailablePlatforms = <String>['ios', 'android', 'windows', 'linux', 'macos', 'web', 'ohos'];
 
 const _kDefaultPlatformArgumentHelp =
     '(required) The platforms supported by this project. '
@@ -352,6 +353,7 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
     bool macos = false,
     bool windows = false,
     bool darwin = false,
+    bool ohos = false,
     bool implementationTests = false,
   }) {
     final FlutterVersion flutterVersion = context.flutterVersion;
@@ -369,6 +371,13 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
     // Linux uses the same scheme as the Android identifier.
     // https://developer.gnome.org/gio/stable/GApplication.html#g-application-id-is-valid
     final linuxIdentifier = androidIdentifier;
+
+    // Ohos uses the same scheme as the Android identifier.
+    final ohosIdentifier = androidIdentifier;
+    // locating ohos sdk from environment
+    final String? ohosSdkHome = globals.ohosSdk?.sdkPath;
+    final String? hosSdkHome = globals.hmosSdk?.sdkPath;
+    final String? nodeHome = context.platform.environment['NODE_HOME'];
 
     final String frameworkVersion = flutterVersion.frameworkVersion;
     final String? flutterSdkVersionBounds = frameworkVersion == kUnknownFrameworkVersion
@@ -388,6 +397,10 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
       'darwinIdentifier': appleIdentifier,
       'linuxIdentifier': linuxIdentifier,
       'windowsIdentifier': windowsIdentifier,
+      'ohosIdentifier': ohosIdentifier,
+      'ohosSdkHome': ohosSdkHome,
+      'hosSdkHome': hosSdkHome,
+      'nodeHome': nodeHome,
       'description': projectDescription,
       'dartSdk': '$flutterRoot/bin/cache/dart-sdk',
       'androidMinApiLevel': gradle.minSdkVersion,
@@ -421,6 +434,7 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
       'darwin': darwin,
       'sharedDarwinSource': darwin,
       'windows': windows,
+      'ohos': ohos,
       'year': DateTime.now().year,
       'dartSdkVersionBounds': dartSdkVersionBounds,
       'flutterSdkVersionBounds': flutterSdkVersionBounds,
@@ -538,6 +552,7 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
     final bool windowsPlatform = templateContext['windows'] as bool? ?? false;
     final bool webPlatform = templateContext['web'] as bool? ?? false;
     final bool darwinPlatform = templateContext['darwin'] as bool? ?? false;
+    final bool ohosPlatform = templateContext['ohos'] as bool? ?? false;
 
     final platformsForMigrateConfig = <SupportedPlatform>[SupportedPlatform.root];
     if (androidPlatform) {
@@ -566,6 +581,9 @@ mixin CreateBase<C extends FlutterCommandContext> on FlutterCommand<C> {
     }
     if (windowsPlatform) {
       platformsForMigrateConfig.add(SupportedPlatform.windows);
+    }
+    if (ohosPlatform) {
+      platformsForMigrateConfig.add(SupportedPlatform.ohos);
     }
     if (templateContext['fuchsia'] == true) {
       platformsForMigrateConfig.add(SupportedPlatform.fuchsia);

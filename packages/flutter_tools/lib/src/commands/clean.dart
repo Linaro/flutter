@@ -128,6 +128,9 @@ class CleanCommand extends FlutterCommand<CleanCommandContext> {
     await deleteFile(flutterProject.macos.ephemeralDirectory, flutterProject);
     await deleteFile(flutterProject.windows.ephemeralDirectory, flutterProject);
     await deleteFile(flutterProject.flutterPluginsDependenciesFile, flutterProject);
+
+    await flutterProject.ohos.deleteOhModulesCache();
+    await deleteFile(flutterProject.ohos.ephemeralDirectory, flutterProject);
   }
 
   Future<void> _cleanXcode(XcodeBasedProject xcodeProject) async {

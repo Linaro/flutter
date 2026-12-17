@@ -163,7 +163,7 @@ class ShaderCompiler {
 
   List<String> _shaderTargetsFromTargetPlatform(TargetPlatform targetPlatform) {
     switch (targetPlatform.os) {
-      case .android || .linux || .windows:
+      case .android || .linux || .windows || .ohos:
         return <String>[
           '--sksl',
           '--runtime-stage-gles',
