@@ -70,6 +70,7 @@ shared_library("flutter_shell_native") {
     "ohos_defer.h",
     "ohos_engine.cc",
     "ohos_engine.h",
+    "ohos_function.h",
     "ohos_logging.h",
     "ohos_napi_module.cc",
     "ohos_platform_task_runner.cc",
@@ -80,6 +81,7 @@ shared_library("flutter_shell_native") {
   deps = [
     ":icudtl_asm",
     "//flutter/shell/platform/embedder",
+    "//third_party/abseil-cpp/absl/functional:any_invocable",
   ]
 
   libs = [
