@@ -59,8 +59,13 @@ bool OhosEngine::Start() {
   renderer_config.software.struct_size = sizeof(FlutterSoftwareRendererConfig);
   renderer_config.software.surface_present_callback = &HeadlessSurfacePresent;
 
-  platform_task_runner_ =
-      std::make_unique<OhosPlatformTaskRunner>(platform_loop_);
+  platform_task_runner_ = std::make_unique<OhosPlatformTaskRunner>(
+      platform_loop_, [this](const FlutterTask& task) {
+        if (engine_ != nullptr &&
+            FlutterEngineRunTask(engine_, &task) != kSuccess) {
+          OHOS_LOG_ERROR("FlutterEngineRunTask failed");
+        }
+      });
   FlutterCustomTaskRunners task_runners = {};
   task_runners.struct_size = sizeof(FlutterCustomTaskRunners);
   task_runners.platform_task_runner = platform_task_runner_->GetDescription();
@@ -132,8 +137,6 @@ bool OhosEngine::Start() {
     Shutdown();
     return false;
   }
-
-  platform_task_runner_->SetEngine(engine_);
 
   result = FlutterEngineRunInitialized(engine_);
   if (result != kSuccess) {

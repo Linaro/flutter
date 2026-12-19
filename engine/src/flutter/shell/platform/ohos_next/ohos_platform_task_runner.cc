@@ -4,9 +4,11 @@
 
 #include "flutter/shell/platform/ohos_next/ohos_platform_task_runner.h"
 
+#include <algorithm>
+#include <cassert>
+#include <chrono>
 #include <optional>
-
-#include "flutter/shell/platform/ohos_next/ohos_logging.h"
+#include <utility>
 
 namespace flutter {
 
@@ -23,8 +25,33 @@ void CloseAndDelete(T* handle) {
 
 }  // namespace
 
-OhosPlatformTaskRunner::OhosPlatformTaskRunner(uv_loop_t* loop)
-    : thread_id_(std::this_thread::get_id()) {
+uint64_t OhosPlatformTaskRunner::TaskHeap::NextTargetTimeNanos() const {
+  assert(!heap_.empty());
+  return heap_.front().target_time_nanos;
+}
+
+bool OhosPlatformTaskRunner::TaskHeap::HasDue(uint64_t now_nanos) const {
+  return !heap_.empty() && heap_.front().target_time_nanos <= now_nanos;
+}
+
+void OhosPlatformTaskRunner::TaskHeap::Push(uint64_t target_time_nanos,
+                                            TaskAction action) {
+  heap_.push_back({target_time_nanos, next_order_++, std::move(action)});
+  std::push_heap(heap_.begin(), heap_.end(), LaterFirst{});
+}
+
+OhosPlatformTaskRunner::PendingTask OhosPlatformTaskRunner::TaskHeap::Pop() {
+  assert(!heap_.empty());
+  std::pop_heap(heap_.begin(), heap_.end(), LaterFirst{});
+  PendingTask item = std::move(heap_.back());
+  heap_.pop_back();
+  return item;
+}
+
+OhosPlatformTaskRunner::OhosPlatformTaskRunner(uv_loop_t* loop,
+                                               TaskExecutor run_task)
+    : thread_id_(std::this_thread::get_id()), run_task_(std::move(run_task)) {
+  assert(run_task_ && "OhosPlatformTaskRunner requires a task executor");
   async_ = new uv_async_t();
   async_->data = this;
   uv_async_init(loop, async_, &OhosPlatformTaskRunner::OnAsync);
@@ -42,18 +69,50 @@ OhosPlatformTaskRunner::OhosPlatformTaskRunner(uv_loop_t* loop)
 }
 
 OhosPlatformTaskRunner::~OhosPlatformTaskRunner() {
-  *alive_ = false;
+  assert(run_depth_ == 0 &&
+         "OhosPlatformTaskRunner destroyed while running tasks");
   uv_timer_stop(timer_);
   CloseAndDelete(timer_);
   CloseAndDelete(async_);
 }
 
-void OhosPlatformTaskRunner::SetEngine(FlutterEngine engine) {
+void OhosPlatformTaskRunner::PostCallback(
+    MoveOnlyFunction<void() &&> callback) {
+  const uint64_t now = FlutterEngineGetCurrentTime();
   {
     std::scoped_lock lock(mutex_);
-    engine_ = engine;
+    tasks_.Push(now, std::move(callback));
   }
+  cond_.notify_all();
   uv_async_send(async_);
+}
+
+void OhosPlatformTaskRunner::PollOnce(std::chrono::nanoseconds timeout) {
+  std::optional<PendingTask> due_task;
+  {
+    std::unique_lock lock(mutex_);
+    const uint64_t now = FlutterEngineGetCurrentTime();
+    if (!tasks_.HasDue(now)) {
+      std::chrono::nanoseconds wait_duration = timeout;
+      if (!tasks_.Empty()) {
+        const auto next_delay =
+            std::chrono::nanoseconds(tasks_.NextTargetTimeNanos() - now);
+        if (next_delay < wait_duration) {
+          wait_duration = next_delay;
+        }
+      }
+      cond_.wait_for(lock, wait_duration);
+    }
+
+    if (tasks_.HasDue(FlutterEngineGetCurrentTime())) {
+      due_task = tasks_.Pop();
+    }
+  }
+
+  if (due_task) {
+    RunTask(std::move(*due_task));
+  }
+  UpdateTimer();
 }
 
 bool OhosPlatformTaskRunner::RunsTaskOnCurrentThread(void* user_data) {
@@ -67,8 +126,9 @@ void OhosPlatformTaskRunner::PostTask(FlutterTask task,
   auto* self = static_cast<OhosPlatformTaskRunner*>(user_data);
   {
     std::scoped_lock lock(self->mutex_);
-    self->tasks_.push({target_time_nanos, self->next_order_++, task});
+    self->tasks_.Push(target_time_nanos, task);
   }
+  self->cond_.notify_all();
   uv_async_send(self->async_);
 }
 
@@ -85,45 +145,43 @@ void OhosPlatformTaskRunner::OnTimer(uv_timer_t* handle) {
 }
 
 void OhosPlatformTaskRunner::ProcessTasks() {
-  const std::shared_ptr<bool> alive = alive_;
-  std::vector<FlutterTask> expired;
-  FlutterEngine engine = nullptr;
+  std::vector<PendingTask> expired;
   {
     std::scoped_lock lock(mutex_);
-    engine = engine_;
-    if (engine == nullptr) {
-      return;
-    }
     const uint64_t now = FlutterEngineGetCurrentTime();
-    while (!tasks_.empty() && tasks_.top().target_time_nanos <= now) {
-      expired.push_back(tasks_.top().task);
-      tasks_.pop();
+    while (tasks_.HasDue(now)) {
+      expired.push_back(tasks_.Pop());
     }
   }
 
-  for (const FlutterTask& task : expired) {
-    if (!*alive) {
-      return;
-    }
-    if (FlutterEngineRunTask(engine, &task) != kSuccess) {
-      OHOS_LOG_ERROR("FlutterEngineRunTask failed");
-    }
+  for (PendingTask& item : expired) {
+    RunTask(std::move(item));
   }
+  UpdateTimer();
+}
 
-  if (!*alive) {
-    return;
+void OhosPlatformTaskRunner::RunTask(PendingTask item) {
+  ++run_depth_;
+  if (auto* flutter_task = std::get_if<FlutterTask>(&item.action)) {
+    run_task_(*flutter_task);
+  } else if (auto* callback =
+                 std::get_if<MoveOnlyFunction<void() &&>>(&item.action)) {
+    std::move (*callback)();
   }
+  --run_depth_;
+}
 
+void OhosPlatformTaskRunner::UpdateTimer() {
   std::optional<uint64_t> next_target;
   {
     std::scoped_lock lock(mutex_);
-    if (!tasks_.empty()) {
-      next_target = tasks_.top().target_time_nanos;
+    if (!tasks_.Empty()) {
+      next_target = tasks_.NextTargetTimeNanos();
     }
   }
 
   uv_timer_stop(timer_);
-  if (next_target.has_value()) {
+  if (next_target) {
     const uint64_t now = FlutterEngineGetCurrentTime();
     const uint64_t delay_ms =
         *next_target > now

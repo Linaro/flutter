@@ -7,14 +7,16 @@
 
 #include <uv.h>
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
-#include <memory>
 #include <mutex>
-#include <queue>
 #include <thread>
+#include <variant>
 #include <vector>
 
 #include "flutter/shell/platform/embedder/embedder.h"
+#include "flutter/shell/platform/ohos_next/ohos_function.h"
 
 namespace flutter {
 
@@ -25,34 +27,61 @@ namespace flutter {
 // for PostTask(), which the engine may invoke from any thread.
 class OhosPlatformTaskRunner {
  public:
-  explicit OhosPlatformTaskRunner(uv_loop_t* loop);
+  using TaskExecutor = MoveOnlyFunction<void(const FlutterTask&)>;
+
+  OhosPlatformTaskRunner(uv_loop_t* loop, TaskExecutor run_task);
   ~OhosPlatformTaskRunner();
 
   OhosPlatformTaskRunner(const OhosPlatformTaskRunner&) = delete;
   OhosPlatformTaskRunner& operator=(const OhosPlatformTaskRunner&) = delete;
 
-  // Tasks posted before the engine handle is known are queued until this is
-  // called.
-  void SetEngine(FlutterEngine engine);
+  // Schedules |callback| to run on the thread running |loop|. Safe to call from
+  // any thread while this task runner is alive.
+  void PostCallback(MoveOnlyFunction<void() &&> callback);
+
+  // Runs a single poll iteration, waiting up to |timeout| for a scheduled
+  // FlutterTask or callback to become due, executing at most one due item, and
+  // returning. Does not re-enter |loop|. Must only be called on the thread
+  // running |loop|.
+  void PollOnce(
+      std::chrono::nanoseconds timeout = std::chrono::milliseconds(100));
 
   const FlutterTaskRunnerDescription* GetDescription() const {
     return &description_;
   }
 
  private:
+  using TaskAction = std::variant<FlutterTask, MoveOnlyFunction<void() &&>>;
+
   struct PendingTask {
     uint64_t target_time_nanos;
     uint64_t order;
-    FlutterTask task;
+    TaskAction action;
   };
 
-  struct LaterFirst {
-    bool operator()(const PendingTask& a, const PendingTask& b) const {
-      if (a.target_time_nanos != b.target_time_nanos) {
-        return a.target_time_nanos > b.target_time_nanos;
+  // Min-heap of PendingTasks ordered by (target_time_nanos, insertion order).
+  // Encapsulates the std::push_heap/std::pop_heap and monotonic order
+  // invariants while supporting move-only tasks.
+  class TaskHeap {
+   public:
+    bool Empty() const { return heap_.empty(); }
+    uint64_t NextTargetTimeNanos() const;
+    bool HasDue(uint64_t now_nanos) const;
+    void Push(uint64_t target_time_nanos, TaskAction action);
+    PendingTask Pop();
+
+   private:
+    struct LaterFirst {
+      bool operator()(const PendingTask& a, const PendingTask& b) const {
+        if (a.target_time_nanos != b.target_time_nanos) {
+          return a.target_time_nanos > b.target_time_nanos;
+        }
+        return a.order > b.order;
       }
-      return a.order > b.order;
-    }
+    };
+
+    std::vector<PendingTask> heap_;
+    uint64_t next_order_ = 0;
   };
 
   static bool RunsTaskOnCurrentThread(void* user_data);
@@ -63,17 +92,19 @@ class OhosPlatformTaskRunner {
   static void OnTimer(uv_timer_t* handle);
 
   void ProcessTasks();
+  void RunTask(PendingTask item);
+  void UpdateTimer();
 
   const std::thread::id thread_id_;
-  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  TaskExecutor run_task_;
+  int run_depth_ = 0;
   uv_async_t* async_ = nullptr;
   uv_timer_t* timer_ = nullptr;
   FlutterTaskRunnerDescription description_ = {};
 
   std::mutex mutex_;
-  std::priority_queue<PendingTask, std::vector<PendingTask>, LaterFirst> tasks_;
-  uint64_t next_order_ = 0;
-  FlutterEngine engine_ = nullptr;
+  std::condition_variable cond_;
+  TaskHeap tasks_;
 };
 
 }  // namespace flutter
