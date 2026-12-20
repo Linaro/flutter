@@ -30,7 +30,7 @@ struct OhosEngineConfig {
   int64_t engine_id = 0;
   // OHOS NativeResourceManager used to serve Flutter assets directly from HAP
   // rawfiles without extracting them to disk.
-  std::shared_ptr<NativeResourceManager> resource_manager;
+  NativeResourceManagerPtr resource_manager;
   // Subdirectory under resources/rawfile containing Flutter assets.
   std::string rawfile_assets_dir = "flutter_assets";
   // AOT snapshot shared library name (used in profile/release builds).
