@@ -318,9 +318,8 @@ void OhosEngine::DetachSurface(FlutterViewId view_id) {
   auto it = views_.find(view_id);
   bool remove_explicit_view = false;
   if (it != views_.end()) {
-    remove_explicit_view =
-        view_id != kImplicitViewId && it->second.added_to_engine &&
-        engine_ != nullptr;
+    remove_explicit_view = view_id != kImplicitViewId &&
+                           it->second.added_to_engine && engine_ != nullptr;
     it->second.added_to_engine = false;
     it->second.has_surface = false;
     it->second.width = 0;

@@ -271,7 +271,8 @@ if (target_cpu != "x86") {
 # Exposes SwiftShader's software Vulkan ICD in the OHOS GN graph for emulator/CI
 # builds (not built by default as part of ohos_next).
 group("swiftshader_icd") {
-  deps = [ "//flutter/third_party/swiftshader/src/Vulkan:swiftshader_libvulkan" ]
+  deps =
+      [ "//flutter/third_party/swiftshader/src/Vulkan:swiftshader_libvulkan" ]
 }
 
 group("ohos_next") {
