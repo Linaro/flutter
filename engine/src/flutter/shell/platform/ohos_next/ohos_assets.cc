@@ -76,10 +76,9 @@ bool TryMapRawFile(RawFile64* file, FlutterAsset* asset_out) {
 }  // namespace
 
 OhosAssetResolver::OhosAssetResolver(
-    std::shared_ptr<NativeResourceManager> resource_manager,
+    const NativeResourceManager* resource_manager,
     std::string assets_dir)
-    : resource_manager_(std::move(resource_manager)),
-      assets_dir_(std::move(assets_dir)) {
+    : resource_manager_(resource_manager), assets_dir_(std::move(assets_dir)) {
   description_.struct_size = sizeof(FlutterAssetResolver);
   description_.user_data = this;
   description_.find_asset_callback = &OhosAssetResolver::FindAsset;
@@ -91,12 +90,12 @@ bool OhosAssetResolver::FindAsset(void* user_data,
                                   const char* asset_name,
                                   FlutterAsset* asset_out) {
   auto* self = static_cast<OhosAssetResolver*>(user_data);
-  if (self == nullptr || !self->resource_manager_ || asset_name == nullptr ||
-      asset_out == nullptr) {
+  if (self == nullptr || self->resource_manager_ == nullptr ||
+      asset_name == nullptr || asset_out == nullptr) {
     return false;
   }
 
-  const NativeResourceManager* mgr = self->resource_manager_.get();
+  const NativeResourceManager* mgr = self->resource_manager_;
   RawFile64* file = nullptr;
   if (!self->assets_dir_.empty()) {
     const std::string relative_path = self->assets_dir_ + "/" + asset_name;

@@ -77,7 +77,7 @@ bool OhosEngine::Start() {
 
   if (config_.resource_manager != nullptr) {
     asset_resolver_ = std::make_unique<OhosAssetResolver>(
-        config_.resource_manager, config_.rawfile_assets_dir);
+        config_.resource_manager.get(), config_.rawfile_assets_dir);
     args.asset_resolver = asset_resolver_->GetDescription();
   }
 

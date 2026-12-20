@@ -43,7 +43,7 @@ struct NapiTraits<OhosEngine*> {
 
 namespace {
 
-int64_t Start(std::shared_ptr<NativeResourceManager> resource_manager,
+int64_t Start(NativeResourceManagerPtr resource_manager,
               std::optional<std::string> entrypoint,
               std::optional<std::vector<std::string>> dart_args,
               std::optional<std::string> aot_library) {

@@ -14,13 +14,23 @@
 
 namespace flutter {
 
+struct NativeResourceManagerDeleter {
+  void operator()(NativeResourceManager* mgr) const {
+    OH_ResourceManager_ReleaseNativeResourceManager(mgr);
+  }
+};
+
+using NativeResourceManagerPtr =
+    std::unique_ptr<NativeResourceManager, NativeResourceManagerDeleter>;
+
 // Serves Flutter assets directly from the HAP's resources/rawfile via the
 // embedder's FlutterAssetResolver C API without extracting them to disk.
 // Must outlive the FlutterEngine instance (destroyed after
-// FlutterEngineShutdown returns).
+// FlutterEngineShutdown returns), and |resource_manager| must outlive this
+// resolver.
 class OhosAssetResolver {
  public:
-  OhosAssetResolver(std::shared_ptr<NativeResourceManager> resource_manager,
+  OhosAssetResolver(const NativeResourceManager* resource_manager,
                     std::string assets_dir = "flutter_assets");
   ~OhosAssetResolver();
 
@@ -35,7 +45,7 @@ class OhosAssetResolver {
                         const char* asset_name,
                         FlutterAsset* asset_out);
 
-  std::shared_ptr<NativeResourceManager> resource_manager_;
+  const NativeResourceManager* resource_manager_;
   std::string assets_dir_;
   FlutterAssetResolver description_ = {};
 };

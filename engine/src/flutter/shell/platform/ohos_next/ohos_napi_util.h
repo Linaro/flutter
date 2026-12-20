@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
 
 namespace flutter {
@@ -181,15 +182,13 @@ struct NapiTraits<ArkUI_NodeContentHandle> {
 };
 
 template <>
-struct NapiTraits<std::shared_ptr<NativeResourceManager>> {
-  static std::shared_ptr<NativeResourceManager> From(napi_env env,
-                                                     napi_value value) {
+struct NapiTraits<NativeResourceManagerPtr> {
+  static NativeResourceManagerPtr From(napi_env env, napi_value value) {
     NativeResourceManager* raw_mgr =
         OH_ResourceManager_InitNativeResourceManager(env, value);
     NAPI_CHECK(raw_mgr != nullptr,
                "Expected valid ResourceManager N-API value");
-    return std::shared_ptr<NativeResourceManager>(
-        raw_mgr, &OH_ResourceManager_ReleaseNativeResourceManager);
+    return NativeResourceManagerPtr(raw_mgr);
   }
 };
 
