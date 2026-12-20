@@ -53,11 +53,11 @@ export default class DartExecutor {
     if (this.engineId !== 0) {
       return;
     }
-    this.engineId = flutter.start({
-      resourceManager: this.context.resourceManager,
-      entrypoint: dartEntrypoint.dartEntrypointFunctionName,
-      dartArgs: dartEntrypointArgs,
-    });
+    this.engineId = flutter.start(
+      this.context.resourceManager,
+      dartEntrypoint.dartEntrypointFunctionName,
+      dartEntrypointArgs,
+    );
     if (this.engineId !== 0 && this.onStarted !== null) {
       this.onStarted(this.engineId);
     }

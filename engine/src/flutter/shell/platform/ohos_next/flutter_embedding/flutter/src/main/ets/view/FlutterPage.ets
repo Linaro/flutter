@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import { UIContext } from '@ohos.arkui.UIContext';
+import { NodeContent } from '@ohos.arkui.node';
+import uiObserver from '@ohos.arkui.observer';
 import FlutterManager from '../embedding/ohos/FlutterManager';
 import { FlutterView } from './FlutterView';
 import Log from '../util/Log';
@@ -25,8 +26,14 @@ export struct FlutterPage {
   /** View ID looked up in {@link FlutterManager} (legacy {@link FlutterAbility}). */
   @Prop viewId: string = '';
 
-  private resolvedViewId: string = 'flutter_xcomponent';
-  private controller: FlutterXComponentController | null = null;
+  private nodeContent: NodeContent = new NodeContent();
+  private resolvedView: FlutterView | null = null;
+  private readonly onDensityUpdate = (info: uiObserver.DensityInfo): void => {
+    const density = info.density > 0 ? info.density : info.context.vp2px(1);
+    if (density > 0) {
+      this.resolvedView?.setPixelRatio(density);
+    }
+  };
 
   aboutToAppear(): void {
     const view = this.flutterView ??
@@ -35,68 +42,29 @@ export struct FlutterPage {
         : null);
     if (view === null) {
       Log.e(TAG, `aboutToAppear: no FlutterView (viewId=${this.viewId})`);
-    } else {
-      this.resolvedViewId = view.getId();
+      return;
     }
-    this.controller = new FlutterXComponentController(view, this.getUIContext());
+    this.resolvedView = view;
+    const uiContext = this.getUIContext();
+    const ratio = uiContext.vp2px(1);
+    view.setPixelRatio(ratio > 0 ? ratio : 1.0);
+    view.attachNodeContent(this.nodeContent);
+    uiContext.getUIObserver().on('densityUpdate', this.onDensityUpdate);
+  }
+
+  aboutToDisappear(): void {
+    this.getUIContext().getUIObserver().off('densityUpdate', this.onDensityUpdate);
+    if (this.resolvedView !== null) {
+      this.resolvedView.detachNodeContent();
+      this.resolvedView = null;
+    }
   }
 
   build() {
-    XComponent({
-      id: this.resolvedViewId,
-      type: XComponentType.SURFACE,
-      controller: this.controller!,
-    })
+    Stack() {
+      ContentSlot(this.nodeContent)
+    }
       .width('100%')
       .height('100%')
-  }
-}
-
-
-class FlutterXComponentController extends XComponentController {
-  private readonly view: FlutterView | null;
-  private readonly uiContext: UIContext;
-
-  constructor(view: FlutterView | null, uiContext: UIContext) {
-    super();
-    this.view = view;
-    this.uiContext = uiContext;
-  }
-
-  private getPixelRatio(): number {
-    const ratio = this.uiContext.vp2px(1);
-    return ratio > 0 ? ratio : 1.0;
-  }
-
-  onSurfaceCreated(surfaceId: string): void {
-    if (this.view === null) {
-      Log.e(TAG, 'onSurfaceCreated: FlutterView is null');
-      return;
-    }
-    const rect = this.getXComponentSurfaceRect();
-    this.view.onSurfaceCreated(
-      surfaceId,
-      rect.surfaceWidth,
-      rect.surfaceHeight,
-      this.getPixelRatio(),
-    );
-  }
-
-  onSurfaceChanged(_surfaceId: string, rect: SurfaceRect): void {
-    if (this.view === null) {
-      return;
-    }
-    this.view.onSurfaceChanged(
-      rect.surfaceWidth,
-      rect.surfaceHeight,
-      this.getPixelRatio(),
-    );
-  }
-
-  onSurfaceDestroyed(_surfaceId: string): void {
-    if (this.view === null) {
-      return;
-    }
-    this.view.onSurfaceDestroyed();
   }
 }

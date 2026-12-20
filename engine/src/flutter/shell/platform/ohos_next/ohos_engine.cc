@@ -153,7 +153,13 @@ bool OhosEngine::Start() {
 }
 
 void OhosEngine::Shutdown() {
-  added_views_.clear();
+  for (auto& [view_id, state] : views_) {
+    if (state.xcomponent != nullptr) {
+      state.xcomponent->DetachCallbacks();
+    }
+    state.has_surface = false;
+    state.added_to_engine = false;
+  }
   if (engine_ != nullptr) {
     FlutterEngineShutdown(engine_);
     engine_ = nullptr;
@@ -164,6 +170,7 @@ void OhosEngine::Shutdown() {
     vulkan_renderer_->Shutdown();
     vulkan_renderer_.reset();
   }
+  views_.clear();
   platform_task_runner_.reset();
   asset_resolver_.reset();
   if (aot_library_ != nullptr) {
@@ -172,51 +179,94 @@ void OhosEngine::Shutdown() {
   }
 }
 
-bool OhosEngine::AttachSurface(FlutterViewId view_id,
-                               uint64_t surface_id,
-                               uint32_t width,
-                               uint32_t height,
-                               double pixel_ratio) {
-  if (engine_ == nullptr || vulkan_renderer_ == nullptr) {
+bool OhosEngine::AttachView(FlutterViewId view_id,
+                            ArkUI_NodeContentHandle content) {
+  if (engine_ == nullptr || content == nullptr) {
     return false;
   }
-  if (view_id != kImplicitViewId && added_views_.count(view_id) > 0) {
+  auto& state = views_[view_id];
+  if (state.xcomponent != nullptr) {
+    state.xcomponent->DetachCallbacks();
     DetachSurface(view_id);
+    state.xcomponent.reset();
   }
-  OHNativeWindow* window = nullptr;
-  int32_t ret =
-      OH_NativeWindow_CreateNativeWindowFromSurfaceId(surface_id, &window);
-  if (ret != 0 || window == nullptr) {
-    OHOS_LOG_ERROR(
-        "OH_NativeWindow_CreateNativeWindowFromSurfaceId(%{public}llu) failed: "
-        "%{public}d",
-        static_cast<unsigned long long>(surface_id), ret);
+  auto xcomponent = std::make_unique<OhosXComponent>(this, view_id);
+  if (!xcomponent->Attach(content)) {
     return false;
+  }
+  state.xcomponent = std::move(xcomponent);
+  return true;
+}
+
+void OhosEngine::DetachView(FlutterViewId view_id) {
+  auto it = views_.find(view_id);
+  if (it == views_.end()) {
+    return;
+  }
+  if (it->second.xcomponent != nullptr) {
+    it->second.xcomponent->DetachCallbacks();
+  }
+  DetachSurface(view_id);
+  views_.erase(it);
+}
+
+bool OhosEngine::SetPixelRatio(FlutterViewId view_id, double pixel_ratio) {
+  if (pixel_ratio <= 0.0) {
+    return false;
+  }
+  auto& state = views_[view_id];
+  if (state.pixel_ratio == pixel_ratio) {
+    return true;
+  }
+  state.pixel_ratio = pixel_ratio;
+  if (engine_ != nullptr && state.has_surface &&
+      (view_id == kImplicitViewId || state.added_to_engine)) {
+    SendWindowMetrics(view_id, state.width, state.height, state.pixel_ratio);
+  }
+  return true;
+}
+
+bool OhosEngine::AttachWindow(FlutterViewId view_id,
+                              OHNativeWindow* window,
+                              uint32_t width,
+                              uint32_t height) {
+  if (engine_ == nullptr || vulkan_renderer_ == nullptr || window == nullptr) {
+    if (window != nullptr) {
+      OH_NativeWindow_DestroyNativeWindow(window);
+    }
+    return false;
+  }
+  auto& state = views_[view_id];
+  if (view_id != kImplicitViewId && state.added_to_engine) {
+    DetachSurface(view_id);
   }
   if (!vulkan_renderer_->AttachWindow(view_id, window, width, height)) {
     return false;
   }
 
-  if (view_id != kImplicitViewId &&
-      added_views_.find(view_id) == added_views_.end()) {
+  state.width = width;
+  state.height = height;
+  state.has_surface = true;
+
+  if (view_id != kImplicitViewId && !state.added_to_engine) {
     FlutterWindowMetricsEvent metrics = {};
     metrics.struct_size = sizeof(FlutterWindowMetricsEvent);
     metrics.width = width;
     metrics.height = height;
-    metrics.pixel_ratio = pixel_ratio > 0.0 ? pixel_ratio : 1.0;
+    metrics.pixel_ratio = state.pixel_ratio;
     metrics.view_id = view_id;
 
     struct AddViewState {
       OhosPlatformTaskRunner* task_runner{};
       bool done = false;
       bool added = false;
-    } state{platform_task_runner_.get()};
+    } add_state{platform_task_runner_.get()};
 
     FlutterAddViewInfo add_info = {};
     add_info.struct_size = sizeof(FlutterAddViewInfo);
     add_info.view_id = view_id;
     add_info.view_metrics = &metrics;
-    add_info.user_data = &state;
+    add_info.user_data = &add_state;
     add_info.add_view_callback = [](const FlutterAddViewResult* result) {
       auto* s = static_cast<AddViewState*>(result->user_data);
       const bool added = result->added;
@@ -229,41 +279,53 @@ bool OhosEngine::AttachSurface(FlutterViewId view_id,
     if (add_result != kSuccess) {
       OHOS_LOG_ERROR("FlutterEngineAddView(%{public}lld) failed: %{public}d",
                      static_cast<long long>(view_id), add_result);
+      state.has_surface = false;
       vulkan_renderer_->DetachWindow(view_id);
       return false;
     }
-    while (!state.done) {
+    while (!add_state.done) {
       platform_task_runner_->PollOnce();
     }
-    if (!state.added) {
+    if (!add_state.added) {
       OHOS_LOG_ERROR("FlutterEngineAddView(%{public}lld) rejected by engine",
                      static_cast<long long>(view_id));
+      state.has_surface = false;
       vulkan_renderer_->DetachWindow(view_id);
       return false;
     }
-    added_views_.insert(view_id);
+    state.added_to_engine = true;
   } else {
-    SendWindowMetrics(view_id, width, height, pixel_ratio);
+    SendWindowMetrics(view_id, width, height, state.pixel_ratio);
   }
   return true;
 }
 
 bool OhosEngine::ResizeSurface(FlutterViewId view_id,
                                uint32_t width,
-                               uint32_t height,
-                               double pixel_ratio) {
+                               uint32_t height) {
   if (engine_ == nullptr || vulkan_renderer_ == nullptr) {
     return false;
   }
+  auto& state = views_[view_id];
+  state.width = width;
+  state.height = height;
   vulkan_renderer_->Resize(view_id, width, height);
-  SendWindowMetrics(view_id, width, height, pixel_ratio);
+  SendWindowMetrics(view_id, width, height, state.pixel_ratio);
   return true;
 }
 
 void OhosEngine::DetachSurface(FlutterViewId view_id) {
-  const bool remove_explicit_view =
-      view_id != kImplicitViewId && added_views_.erase(view_id) > 0 &&
-      engine_ != nullptr;
+  auto it = views_.find(view_id);
+  bool remove_explicit_view = false;
+  if (it != views_.end()) {
+    remove_explicit_view =
+        view_id != kImplicitViewId && it->second.added_to_engine &&
+        engine_ != nullptr;
+    it->second.added_to_engine = false;
+    it->second.has_surface = false;
+    it->second.width = 0;
+    it->second.height = 0;
+  }
   if (remove_explicit_view) {
     // Per embedder.h, the underlying surface must not be destroyed until
     // remove_view_callback runs (on the raster thread). Block the platform
@@ -302,7 +364,21 @@ void OhosEngine::DetachSurface(FlutterViewId view_id) {
     vulkan_renderer_->DetachWindow(view_id);
   }
   if (!remove_explicit_view && engine_ != nullptr) {
-    SendWindowMetrics(view_id, 0, 0, 1.0);
+    const double pixel_ratio =
+        it != views_.end() ? it->second.pixel_ratio : 1.0;
+    SendWindowMetrics(view_id, 0, 0, pixel_ratio);
+  }
+}
+
+void OhosEngine::SendPointerEvents(const FlutterPointerEvent* events,
+                                   size_t count) {
+  if (engine_ == nullptr || events == nullptr || count == 0) {
+    return;
+  }
+  FlutterEngineResult result =
+      FlutterEngineSendPointerEvent(engine_, events, count);
+  if (result != kSuccess) {
+    OHOS_LOG_ERROR("FlutterEngineSendPointerEvent failed: %{public}d", result);
   }
 }
 
