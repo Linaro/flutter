@@ -16,7 +16,7 @@ namespace flutter {
 template <typename F>
 class Defer {
  public:
-  explicit Defer(F&& fn) : fn_(std::forward<F>(fn)) {}
+  explicit Defer(F fn) : fn_(std::move(fn)) {}
   ~Defer() { fn_(); }
 
   Defer(const Defer&) = delete;
@@ -25,9 +25,6 @@ class Defer {
  private:
   F fn_;
 };
-
-template <typename F>
-Defer(F) -> Defer<F>;
 
 }  // namespace flutter
 
