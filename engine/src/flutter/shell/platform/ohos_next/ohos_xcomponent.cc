@@ -291,15 +291,14 @@ void OhosXComponent::OnSurfaceCreated(OH_NativeXComponent* component,
     return;
   }
 
-  // Take a reference because OhosVulkanRenderer releases the window on detach.
-  ret = OH_NativeWindow_NativeObjectReference(window);
-  if (ret != 0) {
-    OHOS_LOG_ERROR("OH_NativeWindow_NativeObjectReference failed: %{public}d",
-                   ret);
+  NativeWindowPtr native_window =
+      RetainNativeWindow(static_cast<OHNativeWindow*>(window));
+  if (!native_window) {
+    OHOS_LOG_ERROR("OH_NativeWindow_NativeObjectReference failed");
     return;
   }
 
-  engine_->AttachWindow(view_id_, static_cast<OHNativeWindow*>(window),
+  engine_->AttachWindow(view_id_, std::move(native_window),
                         static_cast<uint32_t>(width),
                         static_cast<uint32_t>(height));
 }

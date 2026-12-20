@@ -275,7 +275,7 @@ void OhosVulkanRenderer::FillRendererConfig(FlutterRendererConfig* config) {
 }
 
 bool OhosVulkanRenderer::AttachWindow(FlutterViewId view_id,
-                                      OHNativeWindow* window,
+                                      NativeWindowPtr window,
                                       uint32_t width,
                                       uint32_t height) {
   std::lock_guard<std::mutex> lock(surface_mutex_);
@@ -287,9 +287,6 @@ bool OhosVulkanRenderer::AttachWindow(FlutterViewId view_id,
 
   if (window == nullptr || instance_ == VK_NULL_HANDLE ||
       device_ == VK_NULL_HANDLE || vk_create_surface_ohos_ == nullptr) {
-    if (window != nullptr) {
-      OH_NativeWindow_DestroyNativeWindow(window);
-    }
     return false;
   }
 
@@ -297,14 +294,13 @@ bool OhosVulkanRenderer::AttachWindow(FlutterViewId view_id,
 
   VkSurfaceCreateInfoOHOS surface_info = {};
   surface_info.sType = VK_STRUCTURE_TYPE_SURFACE_CREATE_INFO_OHOS;
-  surface_info.window = window;
+  surface_info.window = window.get();
 
   VkResult result = vk_create_surface_ohos_(instance_, &surface_info, nullptr,
                                             &view->surface);
   if (result != VK_SUCCESS || view->surface == VK_NULL_HANDLE) {
     OHOS_LOG_ERROR("vkCreateSurfaceOHOS(view=%{public}lld) failed: %{public}d",
                    static_cast<long long>(view_id), result);
-    OH_NativeWindow_DestroyNativeWindow(window);
     return false;
   }
 
@@ -316,7 +312,6 @@ bool OhosVulkanRenderer::AttachWindow(FlutterViewId view_id,
         "Graphics queue does not support OHOS surface (view=%{public}lld)",
         static_cast<long long>(view_id));
     vkDestroySurfaceKHR(instance_, view->surface, nullptr);
-    OH_NativeWindow_DestroyNativeWindow(window);
     return false;
   }
 
@@ -326,12 +321,11 @@ bool OhosVulkanRenderer::AttachWindow(FlutterViewId view_id,
       VK_SUCCESS) {
     OHOS_LOG_ERROR("Failed to create image_ready_fence for view %{public}lld",
                    static_cast<long long>(view_id));
-    view->window = window;
-    DestroyViewSurfaceLocked(view.get());
+    vkDestroySurfaceKHR(instance_, view->surface, nullptr);
     return false;
   }
 
-  view->window = window;
+  view->window = std::move(window);
   view->width = width;
   view->height = height;
   view->swapchain_dirty = true;
@@ -418,10 +412,7 @@ void OhosVulkanRenderer::DestroyViewSurfaceLocked(ViewSurface* view) {
     vkDestroySurfaceKHR(instance_, view->surface, nullptr);
     view->surface = VK_NULL_HANDLE;
   }
-  if (view->window != nullptr) {
-    OH_NativeWindow_DestroyNativeWindow(view->window);
-    view->window = nullptr;
-  }
+  view->window.reset();
   view->width = 0;
   view->height = 0;
   view->swapchain_dirty = false;

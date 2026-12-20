@@ -6,7 +6,6 @@
 #define FLUTTER_SHELL_PLATFORM_OHOS_NEXT_OHOS_ENGINE_H_
 
 #include <arkui/native_node.h>
-#include <native_window/external_window.h>
 #include <rawfile/raw_file_manager.h>
 #include <uv.h>
 
@@ -62,7 +61,7 @@ class OhosEngine {
 
   // Surface lifecycle and input callbacks invoked by OhosXComponent.
   bool AttachWindow(FlutterViewId view_id,
-                    OHNativeWindow* window,
+                    NativeWindowPtr window,
                     uint32_t width,
                     uint32_t height);
   bool ResizeSurface(FlutterViewId view_id, uint32_t width, uint32_t height);

@@ -19,6 +19,21 @@
 
 namespace flutter {
 
+struct NativeWindowDeleter {
+  void operator()(OHNativeWindow* window) const {
+    OH_NativeWindow_NativeObjectUnreference(window);
+  }
+};
+
+using NativeWindowPtr = std::unique_ptr<OHNativeWindow, NativeWindowDeleter>;
+
+inline NativeWindowPtr RetainNativeWindow(OHNativeWindow* window) {
+  if (window == nullptr || OH_NativeWindow_NativeObjectReference(window) != 0) {
+    return nullptr;
+  }
+  return NativeWindowPtr(window);
+}
+
 // Minimal multi-view Vulkan renderer for the OpenHarmony embedder.
 //
 // Owns a shared VkInstance, VkDevice, VkQueue, and VkCommandPool per engine,
@@ -40,10 +55,9 @@ class OhosVulkanRenderer {
   // Populates |config| for compositor-based Vulkan rendering.
   void FillRendererConfig(FlutterRendererConfig* config);
 
-  // Attaches an OHNativeWindow to |view_id| (taking ownership and releasing it
-  // on detach or destruction) and schedules swapchain creation.
+  // Attaches an OHNativeWindow to |view_id| and schedules swapchain creation.
   bool AttachWindow(FlutterViewId view_id,
-                    OHNativeWindow* window,
+                    NativeWindowPtr window,
                     uint32_t width,
                     uint32_t height);
 
@@ -74,7 +88,7 @@ class OhosVulkanRenderer {
   };
 
   struct ViewSurface {
-    OHNativeWindow* window = nullptr;
+    NativeWindowPtr window;
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     VkSurfaceFormatKHR surface_format = {};
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
