@@ -2,15 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import { NodeContent } from '@ohos.arkui.node';
 import flutter from 'libflutter.so';
 import FlutterEngine from '../embedding/engine/FlutterEngine';
-
-interface SurfaceState {
-  surfaceId: string;
-  width: number;
-  height: number;
-  pixelRatio: number;
-}
 
 /**
  * Bridges a Flutter rendering surface ({@link FlutterPage}) to a {@link FlutterEngine}.
@@ -27,7 +21,8 @@ export class FlutterView {
   private readonly id: string;
   private engine: FlutterEngine | null = null;
   private flutterViewId: number = -1;
-  private surface: SurfaceState | null = null;
+  private content: NodeContent | null = null;
+  private pixelRatio: number = 1.0;
 
   constructor(id?: string) {
     this.id = id ?? `flutter_view_explicit_${FlutterView.nextAnonymousId++}`;
@@ -75,15 +70,11 @@ export class FlutterView {
     this.engine = engine;
     this.flutterViewId = viewId;
     const engineId = engine.getDartExecutor().getEngineId();
-    if (engineId !== 0 && this.surface !== null) {
-      flutter.attachSurface(
-        engineId,
-        this.flutterViewId,
-        this.surface.surfaceId,
-        this.surface.width,
-        this.surface.height,
-        this.surface.pixelRatio,
-      );
+    if (engineId !== 0) {
+      flutter.setPixelRatio(engineId, this.flutterViewId, this.pixelRatio);
+      if (this.content !== null) {
+        flutter.attachView(engineId, this.flutterViewId, this.content);
+      }
     }
   }
 
@@ -97,82 +88,65 @@ export class FlutterView {
       return;
     }
     const engineId = engine.getDartExecutor().getEngineId();
-    if (engineId !== 0 && this.surface !== null && viewId >= 0) {
-      flutter.detachSurface(engineId, viewId);
+    if (engineId !== 0 && this.content !== null && viewId >= 0) {
+      flutter.detachView(engineId, viewId);
     }
   }
 
   /** @internal Invoked by FlutterEngine once the native engine has started. */
   onEngineStarted(engineId: number): void {
-    if (this.surface !== null && this.flutterViewId >= 0) {
-      flutter.attachSurface(
-        engineId,
-        this.flutterViewId,
-        this.surface.surfaceId,
-        this.surface.width,
-        this.surface.height,
-        this.surface.pixelRatio,
-      );
+    if (this.flutterViewId < 0) {
+      return;
+    }
+    flutter.setPixelRatio(engineId, this.flutterViewId, this.pixelRatio);
+    if (this.content !== null) {
+      flutter.attachView(engineId, this.flutterViewId, this.content);
     }
   }
 
-  onSurfaceCreated(
-    surfaceId: string,
-    width: number,
-    height: number,
-    pixelRatio: number,
-  ): void {
-    this.surface = { surfaceId, width, height, pixelRatio };
+  /** @internal Invoked by FlutterPage when its display density is initialized or changes. */
+  setPixelRatio(pixelRatio: number): void {
+    if (pixelRatio <= 0) {
+      return;
+    }
+    this.pixelRatio = pixelRatio;
     if (this.engine === null || this.flutterViewId < 0) {
       return;
     }
     const engineId = this.engine.getDartExecutor().getEngineId();
     if (engineId !== 0) {
-      flutter.attachSurface(
-        engineId,
-        this.flutterViewId,
-        surfaceId,
-        width,
-        height,
-        pixelRatio,
-      );
+      flutter.setPixelRatio(engineId, this.flutterViewId, this.pixelRatio);
     }
   }
 
-  onSurfaceChanged(width: number, height: number, pixelRatio: number): void {
-    if (this.surface !== null) {
-      this.surface.width = width;
-      this.surface.height = height;
-      this.surface.pixelRatio = pixelRatio;
-    }
+  /** @internal Invoked by FlutterPage when its ContentSlot mounts. */
+  attachNodeContent(content: NodeContent): void {
+    this.content = content;
     if (this.engine === null || this.flutterViewId < 0) {
       return;
     }
     const engineId = this.engine.getDartExecutor().getEngineId();
     if (engineId !== 0) {
-      flutter.resizeSurface(
-        engineId,
-        this.flutterViewId,
-        width,
-        height,
-        pixelRatio,
-      );
+      flutter.setPixelRatio(engineId, this.flutterViewId, this.pixelRatio);
+      flutter.attachView(engineId, this.flutterViewId, content);
     }
   }
 
-  onSurfaceDestroyed(): void {
-    this.surface = null;
-    if (this.engine === null || this.flutterViewId < 0) {
+  /** @internal Invoked by FlutterPage when its ContentSlot unmounts. */
+  detachNodeContent(): void {
+    const hadContent = this.content !== null;
+    this.content = null;
+    if (!hadContent || this.engine === null || this.flutterViewId < 0) {
       return;
     }
     const engineId = this.engine.getDartExecutor().getEngineId();
     if (engineId !== 0) {
-      flutter.detachSurface(engineId, this.flutterViewId);
+      flutter.detachView(engineId, this.flutterViewId);
     }
   }
 
   destroy(): void {
     this.detachFromFlutterEngine();
-    this.surface = null;
+    this.content = null;
   }
 }

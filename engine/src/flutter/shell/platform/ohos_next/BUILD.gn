@@ -77,10 +77,13 @@ shared_library("flutter_shell_native") {
     "ohos_function.h",
     "ohos_logging.h",
     "ohos_napi_module.cc",
+    "ohos_napi_util.h",
     "ohos_platform_task_runner.cc",
     "ohos_platform_task_runner.h",
     "ohos_vulkan_renderer.cc",
     "ohos_vulkan_renderer.h",
+    "ohos_xcomponent.cc",
+    "ohos_xcomponent.h",
   ]
   sources += get_target_outputs(":icudtl_asm")
 
@@ -92,6 +95,7 @@ shared_library("flutter_shell_native") {
 
   libs = [
     "ace_napi.z",
+    "ace_ndk.z",
     "hilog_ndk.z",
     "native_window",
     "rawfile.z",
