@@ -35,8 +35,10 @@ _embedding_inputs = [
   "flutter_embedding/flutter/src/main/ets/embedding/engine/dart/DartExecutor.ets",
   "flutter_embedding/flutter/src/main/ets/embedding/engine/FlutterEngine.ets",
   "flutter_embedding/flutter/src/main/ets/embedding/ohos/FlutterAbility.ets",
+  "flutter_embedding/flutter/src/main/ets/embedding/ohos/FlutterManager.ets",
   "flutter_embedding/flutter/src/main/ets/util/Log.ets",
   "flutter_embedding/flutter/src/main/ets/view/FlutterPage.ets",
+  "flutter_embedding/flutter/src/main/ets/view/FlutterView.ets",
   "flutter_embedding/flutter/src/main/module.json5",
 ]
 
@@ -67,6 +69,8 @@ shared_library("flutter_shell_native") {
   sources = [
     "ohos_assets.cc",
     "ohos_assets.h",
+    "ohos_compositor.cc",
+    "ohos_compositor.h",
     "ohos_defer.h",
     "ohos_engine.cc",
     "ohos_engine.h",
@@ -75,6 +79,8 @@ shared_library("flutter_shell_native") {
     "ohos_napi_module.cc",
     "ohos_platform_task_runner.cc",
     "ohos_platform_task_runner.h",
+    "ohos_vulkan_renderer.cc",
+    "ohos_vulkan_renderer.h",
   ]
   sources += get_target_outputs(":icudtl_asm")
 
@@ -87,8 +93,10 @@ shared_library("flutter_shell_native") {
   libs = [
     "ace_napi.z",
     "hilog_ndk.z",
+    "native_window",
     "rawfile.z",
     "uv",
+    "vulkan",
   ]
 
   public_configs = [ "//flutter:config" ]
@@ -254,6 +262,12 @@ if (target_cpu != "x86") {
       },
     ]
   }
+}
+
+# Exposes SwiftShader's software Vulkan ICD in the OHOS GN graph for emulator/CI
+# builds (not built by default as part of ohos_next).
+group("swiftshader_icd") {
+  deps = [ "//flutter/third_party/swiftshader/src/Vulkan:swiftshader_libvulkan" ]
 }
 
 group("ohos_next") {
