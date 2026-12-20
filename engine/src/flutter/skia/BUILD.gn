@@ -25,6 +25,12 @@ if (is_fuchsia) {
   skia_use_dng_sdk = false
 }
 
+if (is_ohos) {
+  skia_use_freetype = true
+  skia_enable_fontmgr_custom_directory = true
+  skia_enable_fontmgr_custom_empty = true
+}
+
 # Skia public API, generally provided by :skia.
 config("skia_public") {
   include_dirs = [ "$_skia_root" ]

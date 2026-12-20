@@ -105,6 +105,8 @@ source_set("txt") {
     sources += [ "src/txt/platform_android.cc" ]
   } else if (is_linux) {
     sources += [ "src/txt/platform_linux.cc" ]
+  } else if (is_ohos) {
+    sources += [ "src/txt/platform_ohos.cc" ]
   } else if (is_fuchsia) {
     sources += [ "src/txt/platform_fuchsia.cc" ]
     deps += [ "${fuchsia_sdk}/fidl/fuchsia.fonts" ]
