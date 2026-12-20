@@ -2,13 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// Minimal N-API module for running headless Flutter engines on OpenHarmony.
+// N-API module bridging ArkTS to OhosEngine instances on OpenHarmony.
 //
 // ArkTS usage:
 //   import flutter from 'libflutter.so';
 //   const id = flutter.start({
 //     resourceManager: context.resourceManager,
-//     filesDir: context.filesDir,
 //   });
 //   flutter.stop(id);
 
@@ -16,16 +15,16 @@
 #include <rawfile/raw_file_manager.h>
 #include <uv.h>
 
+#include <charconv>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_engine.h"
-#include "flutter/shell/platform/ohos_next/ohos_logging.h"
 
 namespace flutter {
 
@@ -138,6 +137,9 @@ napi_value Start(napi_env env, napi_callback_info info) {
     return nullptr;
   }
 
+  const int64_t id = g_next_engine_id++;
+  config.engine_id = id;
+
   auto engine =
       std::make_unique<OhosEngine>(std::move(config), g_platform_loop);
   if (!engine->Start()) {
@@ -145,7 +147,6 @@ napi_value Start(napi_env env, napi_callback_info info) {
     return nullptr;
   }
 
-  const int64_t id = g_next_engine_id++;
   g_engines[id] = std::move(engine);
 
   napi_value result = nullptr;
@@ -188,6 +189,112 @@ napi_value IsRunning(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// attachSurface(engineId: number, viewId: number, surfaceId: string,
+//               width: number, height: number, pixelRatio: number): boolean
+napi_value AttachSurface(napi_env env, napi_callback_info info) {
+  size_t argc = 6;
+  napi_value argv[6] = {};
+  int64_t id = 0;
+  int64_t view_id = 0;
+  std::string surface_id_str;
+  double width = 0;
+  double height = 0;
+  double pixel_ratio = 1.0;
+  if (napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) != napi_ok ||
+      argc < 6 || napi_get_value_int64(env, argv[0], &id) != napi_ok ||
+      napi_get_value_int64(env, argv[1], &view_id) != napi_ok ||
+      !GetString(env, argv[2], &surface_id_str) ||
+      napi_get_value_double(env, argv[3], &width) != napi_ok ||
+      napi_get_value_double(env, argv[4], &height) != napi_ok ||
+      napi_get_value_double(env, argv[5], &pixel_ratio) != napi_ok) {
+    napi_throw_error(
+        env, nullptr,
+        "attachSurface() expects (engineId, viewId, surfaceId, width, height, "
+        "pixelRatio)");
+    return nullptr;
+  }
+
+  uint64_t surface_id = 0;
+  const char* begin = surface_id_str.data();
+  const char* end = begin + surface_id_str.size();
+  auto [ptr, ec] = std::from_chars(begin, end, surface_id);
+  if (ec != std::errc{} || ptr != end) {
+    napi_throw_error(env, nullptr, "surfaceId must be a base-10 uint64 string");
+    return nullptr;
+  }
+
+  auto it = g_engines.find(id);
+  bool ok = false;
+  if (it != g_engines.end()) {
+    ok = it->second->AttachSurface(
+        view_id, surface_id, width > 0 ? static_cast<uint32_t>(width) : 0,
+        height > 0 ? static_cast<uint32_t>(height) : 0, pixel_ratio);
+  }
+  napi_value result = nullptr;
+  napi_get_boolean(env, ok, &result);
+  return result;
+}
+
+// resizeSurface(engineId: number, viewId: number, width: number,
+//               height: number, pixelRatio: number): boolean
+napi_value ResizeSurface(napi_env env, napi_callback_info info) {
+  size_t argc = 5;
+  napi_value argv[5] = {};
+  int64_t id = 0;
+  int64_t view_id = 0;
+  double width = 0;
+  double height = 0;
+  double pixel_ratio = 1.0;
+  if (napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) != napi_ok ||
+      argc < 5 || napi_get_value_int64(env, argv[0], &id) != napi_ok ||
+      napi_get_value_int64(env, argv[1], &view_id) != napi_ok ||
+      napi_get_value_double(env, argv[2], &width) != napi_ok ||
+      napi_get_value_double(env, argv[3], &height) != napi_ok ||
+      napi_get_value_double(env, argv[4], &pixel_ratio) != napi_ok) {
+    napi_throw_error(
+        env, nullptr,
+        "resizeSurface() expects (engineId, viewId, width, height, "
+        "pixelRatio)");
+    return nullptr;
+  }
+
+  auto it = g_engines.find(id);
+  bool ok = false;
+  if (it != g_engines.end()) {
+    ok = it->second->ResizeSurface(
+        view_id, width > 0 ? static_cast<uint32_t>(width) : 0,
+        height > 0 ? static_cast<uint32_t>(height) : 0, pixel_ratio);
+  }
+  napi_value result = nullptr;
+  napi_get_boolean(env, ok, &result);
+  return result;
+}
+
+// detachSurface(engineId: number, viewId: number): boolean
+napi_value DetachSurface(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2] = {};
+  int64_t id = 0;
+  int64_t view_id = 0;
+  if (napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) != napi_ok ||
+      argc < 2 || napi_get_value_int64(env, argv[0], &id) != napi_ok ||
+      napi_get_value_int64(env, argv[1], &view_id) != napi_ok) {
+    napi_throw_error(env, nullptr,
+                     "detachSurface() expects (engineId, viewId)");
+    return nullptr;
+  }
+
+  auto it = g_engines.find(id);
+  bool ok = false;
+  if (it != g_engines.end()) {
+    it->second->DetachSurface(view_id);
+    ok = true;
+  }
+  napi_value result = nullptr;
+  napi_get_boolean(env, ok, &result);
+  return result;
+}
+
 // isDebuggerAttached(): boolean
 napi_value IsDebuggerAttached(napi_env env, napi_callback_info /* info */) {
   bool attached = false;
@@ -195,8 +302,9 @@ napi_value IsDebuggerAttached(napi_env env, napi_callback_info /* info */) {
   std::ifstream status("/proc/self/status");
   std::string line;
   while (std::getline(status, line)) {
-    if (line.rfind("TracerPid:", 0) == 0) {
-      attached = std::stoi(line.substr(10)) != 0;
+    int tracer_pid = 0;
+    if (std::sscanf(line.c_str(), "TracerPid: %d", &tracer_pid) == 1) {
+      attached = tracer_pid != 0;
       break;
     }
   }
@@ -217,6 +325,12 @@ napi_value Init(napi_env env, napi_value exports) {
       {"stop", nullptr, Stop, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"isRunning", nullptr, IsRunning, nullptr, nullptr, nullptr, napi_default,
        nullptr},
+      {"attachSurface", nullptr, AttachSurface, nullptr, nullptr, nullptr,
+       napi_default, nullptr},
+      {"resizeSurface", nullptr, ResizeSurface, nullptr, nullptr, nullptr,
+       napi_default, nullptr},
+      {"detachSurface", nullptr, DetachSurface, nullptr, nullptr, nullptr,
+       napi_default, nullptr},
       {"isDebuggerAttached", nullptr, IsDebuggerAttached, nullptr, nullptr,
        nullptr, napi_default, nullptr},
   };

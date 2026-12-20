@@ -5,6 +5,7 @@
 #include "flutter/shell/platform/ohos_next/ohos_engine.h"
 
 #include <dlfcn.h>
+#include <native_window/external_window.h>
 
 #include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
@@ -33,13 +34,6 @@ const uint8_t* FindSnapshotSymbol(void* library, const char* name) {
   return static_cast<const uint8_t*>(symbol);
 }
 
-bool HeadlessSurfacePresent(void* /* user_data */,
-                            const void* /* allocation */,
-                            size_t /* row_bytes */,
-                            size_t /* height */) {
-  return true;
-}
-
 }  // namespace
 
 OhosEngine::OhosEngine(OhosEngineConfig config, uv_loop_t* platform_loop)
@@ -54,10 +48,17 @@ bool OhosEngine::Start() {
     return true;
   }
 
+  vulkan_renderer_ = std::make_unique<OhosVulkanRenderer>();
+  if (!vulkan_renderer_->Initialize()) {
+    OHOS_LOG_ERROR("Failed to initialize Vulkan renderer");
+    Shutdown();
+    return false;
+  }
+
   FlutterRendererConfig renderer_config = {};
-  renderer_config.type = kSoftware;
-  renderer_config.software.struct_size = sizeof(FlutterSoftwareRendererConfig);
-  renderer_config.software.surface_present_callback = &HeadlessSurfacePresent;
+  vulkan_renderer_->FillRendererConfig(&renderer_config);
+
+  compositor_ = std::make_unique<OhosCompositor>(*vulkan_renderer_);
 
   platform_task_runner_ = std::make_unique<OhosPlatformTaskRunner>(
       platform_loop_, [this](const FlutterTask& task) {
@@ -115,7 +116,9 @@ bool OhosEngine::Start() {
     args.dart_entrypoint_argv = dart_argv.data();
   }
 
+  args.engine_id = config_.engine_id;
   args.custom_task_runners = &task_runners;
+  args.compositor = compositor_->GetDescription();
   if (FlutterEngineRunsAOTCompiledDartCode() && !LoadAotSnapshot(&args)) {
     Shutdown();
     return false;
@@ -145,21 +148,182 @@ bool OhosEngine::Start() {
     return false;
   }
 
-  OHOS_LOG_INFO("Headless Flutter engine started");
+  OHOS_LOG_INFO("Flutter engine started with Vulkan renderer");
   return true;
 }
 
 void OhosEngine::Shutdown() {
+  added_views_.clear();
   if (engine_ != nullptr) {
     FlutterEngineShutdown(engine_);
     engine_ = nullptr;
-    OHOS_LOG_INFO("Headless Flutter engine stopped");
+    OHOS_LOG_INFO("Flutter engine stopped");
+  }
+  compositor_.reset();
+  if (vulkan_renderer_ != nullptr) {
+    vulkan_renderer_->Shutdown();
+    vulkan_renderer_.reset();
   }
   platform_task_runner_.reset();
   asset_resolver_.reset();
   if (aot_library_ != nullptr) {
     dlclose(aot_library_);
     aot_library_ = nullptr;
+  }
+}
+
+bool OhosEngine::AttachSurface(FlutterViewId view_id,
+                               uint64_t surface_id,
+                               uint32_t width,
+                               uint32_t height,
+                               double pixel_ratio) {
+  if (engine_ == nullptr || vulkan_renderer_ == nullptr) {
+    return false;
+  }
+  if (view_id != kImplicitViewId && added_views_.count(view_id) > 0) {
+    DetachSurface(view_id);
+  }
+  OHNativeWindow* window = nullptr;
+  int32_t ret =
+      OH_NativeWindow_CreateNativeWindowFromSurfaceId(surface_id, &window);
+  if (ret != 0 || window == nullptr) {
+    OHOS_LOG_ERROR(
+        "OH_NativeWindow_CreateNativeWindowFromSurfaceId(%{public}llu) failed: "
+        "%{public}d",
+        static_cast<unsigned long long>(surface_id), ret);
+    return false;
+  }
+  if (!vulkan_renderer_->AttachWindow(view_id, window, width, height)) {
+    return false;
+  }
+
+  if (view_id != kImplicitViewId &&
+      added_views_.find(view_id) == added_views_.end()) {
+    FlutterWindowMetricsEvent metrics = {};
+    metrics.struct_size = sizeof(FlutterWindowMetricsEvent);
+    metrics.width = width;
+    metrics.height = height;
+    metrics.pixel_ratio = pixel_ratio > 0.0 ? pixel_ratio : 1.0;
+    metrics.view_id = view_id;
+
+    struct AddViewState {
+      OhosPlatformTaskRunner* task_runner{};
+      bool done = false;
+      bool added = false;
+    } state{platform_task_runner_.get()};
+
+    FlutterAddViewInfo add_info = {};
+    add_info.struct_size = sizeof(FlutterAddViewInfo);
+    add_info.view_id = view_id;
+    add_info.view_metrics = &metrics;
+    add_info.user_data = &state;
+    add_info.add_view_callback = [](const FlutterAddViewResult* result) {
+      auto* s = static_cast<AddViewState*>(result->user_data);
+      const bool added = result->added;
+      s->task_runner->PostCallback([s, added]() {
+        s->added = added;
+        s->done = true;
+      });
+    };
+    FlutterEngineResult add_result = FlutterEngineAddView(engine_, &add_info);
+    if (add_result != kSuccess) {
+      OHOS_LOG_ERROR("FlutterEngineAddView(%{public}lld) failed: %{public}d",
+                     static_cast<long long>(view_id), add_result);
+      vulkan_renderer_->DetachWindow(view_id);
+      return false;
+    }
+    while (!state.done) {
+      platform_task_runner_->PollOnce();
+    }
+    if (!state.added) {
+      OHOS_LOG_ERROR("FlutterEngineAddView(%{public}lld) rejected by engine",
+                     static_cast<long long>(view_id));
+      vulkan_renderer_->DetachWindow(view_id);
+      return false;
+    }
+    added_views_.insert(view_id);
+  } else {
+    SendWindowMetrics(view_id, width, height, pixel_ratio);
+  }
+  return true;
+}
+
+bool OhosEngine::ResizeSurface(FlutterViewId view_id,
+                               uint32_t width,
+                               uint32_t height,
+                               double pixel_ratio) {
+  if (engine_ == nullptr || vulkan_renderer_ == nullptr) {
+    return false;
+  }
+  vulkan_renderer_->Resize(view_id, width, height);
+  SendWindowMetrics(view_id, width, height, pixel_ratio);
+  return true;
+}
+
+void OhosEngine::DetachSurface(FlutterViewId view_id) {
+  const bool remove_explicit_view =
+      view_id != kImplicitViewId && added_views_.erase(view_id) > 0 &&
+      engine_ != nullptr;
+  if (remove_explicit_view) {
+    // Per embedder.h, the underlying surface must not be destroyed until
+    // remove_view_callback runs (on the raster thread). Block the platform
+    // thread while pumping due FlutterTasks (without re-entering libuv) so the
+    // raster thread cannot deadlock waiting on the merged platform/UI thread,
+    // then tear down the surface synchronously on the platform thread.
+    bool removed = false;
+    struct RemoveViewState {
+      OhosPlatformTaskRunner* task_runner;
+      bool* removed;
+    } state{platform_task_runner_.get(), &removed};
+
+    FlutterRemoveViewInfo remove_info = {};
+    remove_info.struct_size = sizeof(FlutterRemoveViewInfo);
+    remove_info.view_id = view_id;
+    remove_info.user_data = &state;
+    remove_info.remove_view_callback =
+        [](const FlutterRemoveViewResult* result) {
+          auto* s = static_cast<RemoveViewState*>(result->user_data);
+          s->task_runner->PostCallback(
+              [removed = s->removed]() { *removed = true; });
+        };
+    FlutterEngineResult remove_result =
+        FlutterEngineRemoveView(engine_, &remove_info);
+    if (remove_result == kSuccess) {
+      while (!removed) {
+        platform_task_runner_->PollOnce();
+      }
+    } else {
+      OHOS_LOG_ERROR("FlutterEngineRemoveView(%{public}lld) failed: %{public}d",
+                     static_cast<long long>(view_id), remove_result);
+    }
+  }
+
+  if (vulkan_renderer_ != nullptr) {
+    vulkan_renderer_->DetachWindow(view_id);
+  }
+  if (!remove_explicit_view && engine_ != nullptr) {
+    SendWindowMetrics(view_id, 0, 0, 1.0);
+  }
+}
+
+void OhosEngine::SendWindowMetrics(FlutterViewId view_id,
+                                   uint32_t width,
+                                   uint32_t height,
+                                   double pixel_ratio) {
+  if (engine_ == nullptr) {
+    return;
+  }
+  FlutterWindowMetricsEvent event = {};
+  event.struct_size = sizeof(FlutterWindowMetricsEvent);
+  event.width = width;
+  event.height = height;
+  event.pixel_ratio = pixel_ratio > 0.0 ? pixel_ratio : 1.0;
+  event.view_id = view_id;
+  FlutterEngineResult result =
+      FlutterEngineSendWindowMetricsEvent(engine_, &event);
+  if (result != kSuccess) {
+    OHOS_LOG_ERROR("FlutterEngineSendWindowMetricsEvent failed: %{public}d",
+                   result);
   }
 }
 

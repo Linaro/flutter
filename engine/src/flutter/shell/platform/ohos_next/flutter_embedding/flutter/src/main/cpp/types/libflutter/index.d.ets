@@ -11,7 +11,23 @@ export interface FlutterStartOptions {
   dartArgs?: Array<string>;
 }
 
-export const start: (options: FlutterStartOptions) => number;
+export const start: (options: FlutterStartOptions) => number /* engineId */;
 export const stop: (engineId: number) => boolean;
 export const isRunning: (engineId: number) => boolean;
+export const attachSurface: (
+  engineId: number,
+  viewId: number,
+  surfaceId: string,
+  width: number,
+  height: number,
+  pixelRatio: number,
+) => boolean;
+export const resizeSurface: (
+  engineId: number,
+  viewId: number,
+  width: number,
+  height: number,
+  pixelRatio: number,
+) => boolean;
+export const detachSurface: (engineId: number, viewId: number) => boolean;
 export const isDebuggerAttached: () => boolean;

@@ -9,12 +9,21 @@ import window from '@ohos.window';
 import flutter from 'libflutter.so';
 import { DartEntrypoint } from '../engine/dart/DartExecutor';
 import FlutterEngine from '../engine/FlutterEngine';
+import FlutterManager from './FlutterManager';
+import { FlutterView } from '../../view/FlutterView';
 import Log from '../../util/Log';
 
 const TAG = 'FlutterAbility';
 
+/**
+ * Convenience UIAbility for single-view Flutter apps (legacy implicit view 0).
+ * For multi-view apps, subclass UIAbility directly, own FlutterEngine in
+ * AbilityStage (multi-window) or UIAbility (multi-pane), and attach explicit
+ * FlutterViews via FlutterEngine.addView().
+ */
 export class FlutterAbility extends UIAbility {
   private flutterEngine: FlutterEngine | null = null;
+  private flutterView: FlutterView | null = null;
 
   pagePath(): string {
     return 'pages/Index';
@@ -24,6 +33,11 @@ export class FlutterAbility extends UIAbility {
     const engine = new FlutterEngine(this.context);
     engine.init(this.context, null, false);
     this.flutterEngine = engine;
+
+    const view = FlutterManager.getInstance().createFlutterView();
+    view.attachToFlutterEngine(engine);
+    this.flutterView = view;
+
     this.configureFlutterEngine(engine);
     this.startEngine(engine, want.parameters?.['waitForDebugger'] === true);
   }
@@ -46,7 +60,9 @@ export class FlutterAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     try {
-      windowStage.loadContent(this.pagePath());
+      const storage = new LocalStorage();
+      storage.setOrCreate('viewId', this.flutterView?.getId() ?? '');
+      windowStage.loadContent(this.pagePath(), storage);
     } catch (err) {
       Log.e(TAG, 'Failed to load content', err as Object);
     }
@@ -57,10 +73,19 @@ export class FlutterAbility extends UIAbility {
       this.flutterEngine.destroy();
       this.flutterEngine = null;
     }
+    if (this.flutterView !== null) {
+      FlutterManager.getInstance().deleteFlutterView(this.flutterView.getId());
+      this.flutterView.destroy();
+      this.flutterView = null;
+    }
   }
 
   getFlutterEngine(): FlutterEngine | null {
     return this.flutterEngine;
+  }
+
+  getFlutterView(): FlutterView | null {
+    return this.flutterView;
   }
 
   configureFlutterEngine(_flutterEngine: FlutterEngine): void {

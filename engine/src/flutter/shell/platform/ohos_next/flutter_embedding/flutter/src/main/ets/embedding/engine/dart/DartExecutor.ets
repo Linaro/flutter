@@ -31,9 +31,15 @@ export class DartEntrypoint {
 export default class DartExecutor {
   private context: common.Context;
   private engineId: number = 0;
+  private onStarted: ((engineId: number) => void) | null = null;
 
-  constructor(context: common.Context) {
+  constructor(context: common.Context, onStarted?: (engineId: number) => void) {
     this.context = context;
+    this.onStarted = onStarted ?? null;
+  }
+
+  getEngineId(): number {
+    return this.engineId;
   }
 
   isExecutingDart(): boolean {
@@ -52,6 +58,9 @@ export default class DartExecutor {
       entrypoint: dartEntrypoint.dartEntrypointFunctionName,
       dartArgs: dartEntrypointArgs,
     });
+    if (this.engineId !== 0 && this.onStarted !== null) {
+      this.onStarted(this.engineId);
+    }
   }
 
   destroy(): void {
