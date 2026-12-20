@@ -5,7 +5,6 @@
 #include "flutter/shell/platform/ohos_next/ohos_engine.h"
 
 #include <dlfcn.h>
-#include <native_window/external_window.h>
 
 #include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
@@ -227,20 +226,18 @@ bool OhosEngine::SetPixelRatio(FlutterViewId view_id, double pixel_ratio) {
 }
 
 bool OhosEngine::AttachWindow(FlutterViewId view_id,
-                              OHNativeWindow* window,
+                              NativeWindowPtr window,
                               uint32_t width,
                               uint32_t height) {
   if (engine_ == nullptr || vulkan_renderer_ == nullptr || window == nullptr) {
-    if (window != nullptr) {
-      OH_NativeWindow_DestroyNativeWindow(window);
-    }
     return false;
   }
   auto& state = views_[view_id];
   if (view_id != kImplicitViewId && state.added_to_engine) {
     DetachSurface(view_id);
   }
-  if (!vulkan_renderer_->AttachWindow(view_id, window, width, height)) {
+  if (!vulkan_renderer_->AttachWindow(view_id, std::move(window), width,
+                                      height)) {
     return false;
   }
 
