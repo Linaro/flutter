@@ -87,12 +87,12 @@ void OhosPlatformTaskRunner::PostCallback(
   uv_async_send(async_);
 }
 
-void OhosPlatformTaskRunner::PollOnce(std::chrono::nanoseconds timeout) {
+bool OhosPlatformTaskRunner::PollOnce(std::chrono::nanoseconds timeout) {
   std::optional<PendingTask> due_task;
   {
     std::unique_lock lock(mutex_);
     const uint64_t now = FlutterEngineGetCurrentTime();
-    if (!tasks_.HasDue(now)) {
+    if (!tasks_.HasDue(now) && timeout > std::chrono::nanoseconds::zero()) {
       std::chrono::nanoseconds wait_duration = timeout;
       if (!tasks_.Empty()) {
         const auto next_delay =
@@ -113,6 +113,7 @@ void OhosPlatformTaskRunner::PollOnce(std::chrono::nanoseconds timeout) {
     RunTask(std::move(*due_task));
   }
   UpdateTimer();
+  return due_task.has_value();
 }
 
 bool OhosPlatformTaskRunner::RunsTaskOnCurrentThread(void* user_data) {

@@ -41,9 +41,9 @@ class OhosPlatformTaskRunner {
 
   // Runs a single poll iteration, waiting up to |timeout| for a scheduled
   // FlutterTask or callback to become due, executing at most one due item, and
-  // returning. Does not re-enter |loop|. Must only be called on the thread
-  // running |loop|.
-  void PollOnce(
+  // returning true if an item was executed. Does not re-enter |loop|. Must only
+  // be called on the thread running |loop|.
+  bool PollOnce(
       std::chrono::nanoseconds timeout = std::chrono::milliseconds(100));
 
   const FlutterTaskRunnerDescription* GetDescription() const {
