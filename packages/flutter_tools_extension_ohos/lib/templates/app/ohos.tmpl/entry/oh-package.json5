@@ -1,0 +1,10 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "Hosts the Flutter app.",
+  "main": "",
+  "author": "",
+  "license": "",
+  // "flutter build hap" adds the engine's packages.
+  "dependencies": {}
+}

@@ -1,0 +1,19 @@
+name: flutter_tools_extension_ohos
+description: >
+  OpenHarmony (OHOS) support for the stock Flutter tool, as a tool extension:
+  devices, builds, templates and doctor checks.
+publish_to: none
+version: 0.1.0-dev
+
+environment:
+  sdk: ^3.14.0-0
+
+dependencies:
+  # Not on pub.dev yet.
+  flutter_tools_core:
+    path: ../flutter_tools/packages/flutter_tools_core
+  flutter_tools_extension:
+    path: ../flutter_tools/packages/flutter_tools_extension
+
+dev_dependencies:
+  test: ^1.30.0
