@@ -406,14 +406,26 @@ bool OhosEngine::LoadAotSnapshot(FlutterProjectArgs* args) {
                    config_.aot_library.c_str(), dlerror());
     return false;
   }
-  args->vm_snapshot_data =
-      FindSnapshotSymbol(aot_library_, "_kDartVmSnapshotData");
-  args->vm_snapshot_instructions =
-      FindSnapshotSymbol(aot_library_, "_kDartVmSnapshotInstructions");
-  args->isolate_snapshot_data =
-      FindSnapshotSymbol(aot_library_, "_kDartIsolateSnapshotData");
-  args->isolate_snapshot_instructions =
-      FindSnapshotSymbol(aot_library_, "_kDartIsolateSnapshotInstructions");
+  // This Dart writes one combined snapshot
+  // (_kDartSnapshotData/_kDartSnapshotText). Use it for the VM and the
+  // isolate, as FlutterEngineCreateAOTData does. Fall back to the old names.
+  const uint8_t* data = FindSnapshotSymbol(aot_library_, "_kDartSnapshotData");
+  const uint8_t* text = FindSnapshotSymbol(aot_library_, "_kDartSnapshotText");
+  if (data != nullptr && text != nullptr) {
+    args->vm_snapshot_data = data;
+    args->vm_snapshot_instructions = text;
+    args->isolate_snapshot_data = data;
+    args->isolate_snapshot_instructions = text;
+  } else {
+    args->vm_snapshot_data =
+        FindSnapshotSymbol(aot_library_, "_kDartVmSnapshotData");
+    args->vm_snapshot_instructions =
+        FindSnapshotSymbol(aot_library_, "_kDartVmSnapshotInstructions");
+    args->isolate_snapshot_data =
+        FindSnapshotSymbol(aot_library_, "_kDartIsolateSnapshotData");
+    args->isolate_snapshot_instructions =
+        FindSnapshotSymbol(aot_library_, "_kDartIsolateSnapshotInstructions");
+  }
   if (args->vm_snapshot_data == nullptr ||
       args->vm_snapshot_instructions == nullptr ||
       args->isolate_snapshot_data == nullptr ||
