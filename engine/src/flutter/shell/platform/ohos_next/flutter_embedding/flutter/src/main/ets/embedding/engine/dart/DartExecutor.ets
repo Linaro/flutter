@@ -57,6 +57,7 @@ export default class DartExecutor {
       this.context.resourceManager,
       dartEntrypoint.dartEntrypointFunctionName,
       dartEntrypointArgs,
+      'libapp.so',
     );
     if (this.engineId !== 0 && this.onStarted !== null) {
       this.onStarted(this.engineId);
