@@ -219,6 +219,7 @@ class ColdRunner extends ResidentRunner {
 
   @override
   Future<void> cleanupAfterSignal() async {
+    markExitRequested();
     await stopEchoingDeviceLog();
     if (_didAttach) {
       appFinished();

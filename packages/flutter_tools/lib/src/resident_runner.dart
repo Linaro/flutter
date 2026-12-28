@@ -1380,6 +1380,18 @@ abstract class ResidentRunner extends ResidentHandlers {
   /// Returns `true` if the resident runner exited after invoking [exit].
   bool get exited => _exited;
 
+  /// Marks the run as exiting at the user's request, as [exit] does.
+  ///
+  /// Call this before stopping the app after a signal (Ctrl+C, SIGTERM). The
+  /// VM service connection can close while the app is being stopped, and
+  /// without this mark [onServiceDisconnected] would end the run early. The
+  /// command would then finish and run the shutdown hooks, which dispose tool
+  /// extensions while their `stopApp` request is still pending.
+  @protected
+  void markExitRequested() {
+    _exited = true;
+  }
+
   @override
   bool get supportsRestart =>
       flutterDevices.every((FlutterDevice? device) => device!.supportsRestart(hotMode: hotMode));

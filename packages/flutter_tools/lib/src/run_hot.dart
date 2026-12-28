@@ -1255,6 +1255,9 @@ class HotRunner extends ResidentRunner {
 
   @override
   Future<void> cleanupAfterSignal() async {
+    if (stopAppDuringCleanup) {
+      markExitRequested();
+    }
     await stopEchoingDeviceLog();
     await hotRunnerConfig.runPreShutdownOperations();
     await shutdownDartDevelopmentService();
