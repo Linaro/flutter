@@ -26,6 +26,10 @@ platform.TargetPlatform get defaultTargetPlatform {
     result = platform.TargetPlatform.macOS;
   } else if (Platform.isWindows) {
     result = platform.TargetPlatform.windows;
+  } else if (Platform.operatingSystem == 'ohos') {
+    // The Dart fork reports 'ohos', which has no TargetPlatform. Treat it as
+    // Android for now.
+    result = platform.TargetPlatform.android;
   }
   assert(() {
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
