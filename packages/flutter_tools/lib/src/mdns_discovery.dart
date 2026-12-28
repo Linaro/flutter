@@ -15,6 +15,7 @@ import 'base/platform.dart';
 import 'build_info.dart';
 import 'convert.dart';
 import 'device.dart';
+import 'device_port_forwarder.dart';
 
 // macOS error code for EADDRINUSE.
 const _kMacOSAddressAlreadyInUseErrno = 48;
@@ -659,10 +660,14 @@ Future<Uri> buildVMServiceUri(
     // When using the device's IP as the host, port forwarding is not required
     // so just use the device's port.
     actualHostPort = devicePort;
+  } else if (hostVmservicePort != 0) {
+    actualHostPort = hostVmservicePort;
   } else {
-    actualHostPort = hostVmservicePort == 0
-        ? await device.portForwarder?.forward(devicePort)
-        : hostVmservicePort;
+    // A device without a port forwarder (for example a tool extension device,
+    // whose extension forwards ports itself) has nothing to forward with, so
+    // the port is already reachable from the host and is used as is.
+    final DevicePortForwarder? portForwarder = device.portForwarder;
+    actualHostPort = portForwarder == null ? devicePort : await portForwarder.forward(devicePort);
   }
   return Uri(scheme: 'http', host: host, port: actualHostPort, path: path);
 }
