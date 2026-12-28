@@ -1653,6 +1653,9 @@ class TestAppDaemonContext extends TestFlutterCommandContext implements AppDaemo
     super.userMessages,
   });
 
+  @override
+  final ExtensionManager extensionManager = FakeExtensionManager();
+
   final ApplicationPackageFactory? _applicationPackageFactory;
   final Artifacts? _artifacts;
   final AssetBundleFactory? _assetBundleFactory;
@@ -1782,6 +1785,9 @@ class TestRunCommandContext extends TestPubAndTargetDevicesCommandContext
        _androidSdkLocator = androidSdkLocator,
        _java = java,
        _javaLocator = javaLocator;
+
+  @override
+  final ExtensionManager extensionManager = FakeExtensionManager();
 
   final AndroidSdk? _androidSdk;
   final AndroidSdkLocator? _androidSdkLocator;

@@ -32,6 +32,7 @@ import 'package:flutter_tools/src/convert.dart';
 import 'package:flutter_tools/src/device.dart';
 import 'package:flutter_tools/src/device_port_forwarder.dart';
 import 'package:flutter_tools/src/device_vm_service_discovery_for_attach.dart';
+import 'package:flutter_tools/src/experimental/extension_manager.dart';
 import 'package:flutter_tools/src/hook_runner.dart';
 import 'package:flutter_tools/src/ios/application_package.dart';
 import 'package:flutter_tools/src/ios/devices.dart';
@@ -2199,6 +2200,9 @@ class _TestAttachCommandContext extends TestTargetDevicesCommandContext
 
   @override
   late final ApplicationPackageFactory applicationPackageFactory = _FakeApplicationPackageFactory();
+
+  @override
+  final ExtensionManager extensionManager = FakeExtensionManager();
 
   @override
   Artifacts get artifacts => toolContext.artifacts;

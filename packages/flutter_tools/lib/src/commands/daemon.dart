@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:async/async.dart';
+import 'package:flutter_tools_extension/flutter_tools_extension.dart' show DeviceService;
 import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
 
@@ -28,6 +29,8 @@ import '../device.dart';
 import '../device_port_forwarder.dart';
 import '../device_vm_service_discovery_for_attach.dart';
 import '../emulator.dart';
+import '../experimental/extension_discovery.dart';
+import '../experimental/extension_manager.dart';
 import '../features.dart';
 import '../hook_runner.dart';
 import '../ios/ios_workflow.dart';
@@ -49,6 +52,7 @@ const protocolVersion = '0.6.1';
 abstract interface class AppDaemonContext
     implements
         DevtoolsLauncherProvider,
+        ExtensionManagerProvider,
         FlutterDeviceFactoryContext,
         FlutterHookRunnerProvider,
         ResidentRunnerContext,
@@ -566,6 +570,7 @@ class DaemonDomain extends Domain {
       final Set<SupportedPlatform> supportedPlatforms = flutterProject
           .getSupportedPlatforms()
           .toSet();
+      final bool hasExtensionDevices = await _loadExtensionDevices(flutterProject);
 
       void handlePlatformType(PlatformType platform) {
         final reasons = <Map<String, Object>>[];
@@ -679,7 +684,9 @@ class DaemonDomain extends Domain {
               });
             }
           case PlatformType.custom:
-            if (!featureFlags.areCustomDevicesEnabled) {
+            // Devices from tool extensions are custom devices too, and don't
+            // need the custom devices feature.
+            if (!featureFlags.areCustomDevicesEnabled && !hasExtensionDevices) {
               reasons.add(<String, Object>{
                 'reasonText': 'the custom devices feature is not enabled',
                 'fixText': 'Run "flutter config --enable-custom-devices"',
@@ -722,6 +729,33 @@ class DaemonDomain extends Domain {
         },
       };
     }
+  }
+
+  /// Loads the tool extensions that [project] depends on and returns whether one
+  /// of them provides devices.
+  ///
+  /// IDEs start one daemon for all projects, often outside of them (VS Code
+  /// uses the SDK folder), so the daemon only learns about a project's
+  /// extensions when a request names the project. The device poller then finds
+  /// the devices of the extensions loaded here.
+  Future<bool> _loadExtensionDevices(FlutterProject project) async {
+    if (!context.featureFlags.isToolExtensionsEnabled) {
+      return false;
+    }
+    final ExtensionManager extensionManager = context.extensionManager;
+    await extensionManager.ensureInitialized(
+      requiredServices: const <String>{DeviceService.serviceNamespace},
+      startDir: project.directory,
+    );
+    final directDependencies = <String>{
+      ...project.manifest.dependencies,
+      ...project.manifest.devDependencies,
+    };
+    return extensionManager.connections.any(
+      (ExtensionConnection connection) =>
+          directDependencies.contains(connection.extensionName) &&
+          connection.capabilities.services.contains(DeviceService.serviceNamespace),
+    );
   }
 
   /// If notifyVerbose is set, the daemon will forward all verbose logs.
