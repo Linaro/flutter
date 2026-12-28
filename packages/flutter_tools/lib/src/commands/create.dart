@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'package:flutter_tools_core/flutter_tools_core.dart'
+    show ExtensionPlatformTemplate, ExtensionTemplateType;
 import 'package:meta/meta.dart';
 import 'package:process/process.dart';
 import 'package:unified_analytics/unified_analytics.dart';
@@ -26,6 +28,8 @@ import '../convert.dart';
 import '../dart/pub.dart';
 import '../darwin/darwin.dart';
 import '../experimental/extension_build_manager.dart';
+import '../experimental/extension_manager.dart';
+import '../experimental/templates.dart';
 import '../features.dart';
 import '../flutter_manifest.dart';
 import '../flutter_project_metadata.dart';
@@ -50,6 +54,7 @@ abstract interface class CreateCommandContext
     implements
         CocoaPodsProvider,
         ExtensionBuildManagerProvider,
+        ExtensionManagerProvider,
         FlutterCommandContext,
         JavaLocatorProvider,
         PlistParserProvider,
@@ -139,6 +144,7 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       parser: argParser,
       customHelp: kPlatformHelp,
       allowedHelp: platformsAllowedHelp,
+      allowCustomPlatforms: featureFlags.isToolExtensionsEnabled,
     );
 
     final List<ParsedFlutterTemplateType> enabledTemplates =
@@ -481,6 +487,9 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
       includeWindows = featureFlags.isWindowsEnabled && platforms.contains('windows');
     }
 
+    final (:ExtensionTemplateManager extensionTemplates, :Set<String> customPlatforms) =
+        await _resolveCustomPlatforms(platforms, template);
+
     String? developmentTeam;
     if (includeIos) {
       developmentTeam = await getCodeSigningIdentityDevelopmentTeam(
@@ -556,6 +565,16 @@ class CreateCommand extends FlutterCommand<CreateCommandContext>
           printStatusWhenWriting: !creatingNewProject,
           projectType: template as FlutterTemplateType?,
         );
+        for (final platform in customPlatforms) {
+          generatedFileCount += await _renderCustomPlatform(
+            platform,
+            extensionTemplates,
+            relativeDir,
+            templateContext,
+            overwrite: overwrite,
+            printStatusWhenWriting: !creatingNewProject,
+          );
+        }
         pubContext = PubContext.create;
       case FlutterTemplateType.module:
         generatedFileCount += await _generateModule(
@@ -767,6 +786,87 @@ Your $application code is in $relativeAppMain.
     }
 
     return FlutterCommandResult.success();
+  }
+
+  /// Splits off the `--platforms` values that the project's tool extensions
+  /// provide, and exits for a value nobody provides.
+  ///
+  /// Extensions are discovered in the target project, not in the current
+  /// directory (RFC 510), so it must already depend on the extension.
+  Future<({ExtensionTemplateManager extensionTemplates, Set<String> customPlatforms})>
+  _resolveCustomPlatforms(List<String> platforms, ParsedFlutterTemplateType template) async {
+    final extensionTemplates = ExtensionTemplateManager(
+      extensionManager: context.extensionManager,
+      featureFlags: featureFlags,
+      fileSystem: context.fs,
+      logger: context.logger,
+    );
+    final Set<String> customPlatforms = platforms.toSet().difference(kAllCreatePlatforms.toSet());
+    if (customPlatforms.isEmpty) {
+      return (extensionTemplates: extensionTemplates, customPlatforms: customPlatforms);
+    }
+    if (template != FlutterTemplateType.app) {
+      throwToolExit(
+        'Platforms from tool extensions (${customPlatforms.join(', ')}) are only supported for '
+        'the app template.',
+        exitCode: 2,
+      );
+    }
+    await context.extensionManager.ensureInitialized(startDir: projectDir);
+    final Set<String> supported = await extensionTemplates.getSupportedPlatforms(
+      ExtensionTemplateType.app,
+    );
+    final Set<String> unknown = customPlatforms.difference(supported);
+    if (unknown.isNotEmpty) {
+      throwToolExit(
+        'Unknown platform for "--platforms": ${unknown.join(', ')}. Built-in platforms: '
+        '${kAllCreatePlatforms.join(', ')}. '
+        '${supported.isEmpty ? 'No tool extension in ${projectDir.path} provides platforms.' : 'From tool extensions: ${supported.join(', ')}.'}',
+        exitCode: 2,
+      );
+    }
+    return (extensionTemplates: extensionTemplates, customPlatforms: customPlatforms);
+  }
+
+  Future<int> _renderCustomPlatform(
+    String platform,
+    ExtensionTemplateManager extensionTemplates,
+    Directory directory,
+    Map<String, Object?> templateContext, {
+    required bool overwrite,
+    required bool printStatusWhenWriting,
+  }) async {
+    // Only JSON values can cross to the extension.
+    final toolParameters = <String, Object?>{
+      for (final MapEntry(:String key, :Object? value) in templateContext.entries)
+        if (value is String || value is num || value is bool) key: value,
+    };
+    final ExtensionPlatformTemplate? descriptor = await extensionTemplates.resolvePlatformTemplate(
+      platform: platform,
+      templateType: ExtensionTemplateType.app,
+      toolParameters: toolParameters,
+    );
+    if (descriptor == null) {
+      return 0;
+    }
+    final Map<String, Object?> parameters = await extensionTemplates
+        .generatePlatformTemplateParameters(
+          platform: platform,
+          templateType: ExtensionTemplateType.app,
+          toolParameters: toolParameters,
+        );
+    return Template(
+      extensionTemplates.resolveTemplateDirectory(descriptor),
+      null,
+      fileSystem: context.fs,
+      logger: context.logger,
+      templateRenderer: templateRenderer,
+    ).render(
+      directory,
+      parameters,
+      overwriteExisting: overwrite,
+      printStatusWhenWriting: printStatusWhenWriting,
+    );
   }
 
   Future<int> _generateModule(

@@ -1144,6 +1144,9 @@ class TestCreateCommandContext extends TestPubAndToolingCommandContext
        _java = java,
        _javaLocator = javaLocator;
 
+  @override
+  final ExtensionManager extensionManager = FakeExtensionManager();
+
   final Java? _java;
   final JavaLocator? _javaLocator;
   final ProcessManager? _processManager;
