@@ -203,7 +203,12 @@ final class LinuxDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async {
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async {
     final _RunningApp? runningApp = _runningApps[deviceId];
     if (runningApp == null) {
       return null;

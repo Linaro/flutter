@@ -264,7 +264,12 @@ final class _FakeTestDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async {
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async {
     if (deviceId == 'fake_test_device' && _runningDevices.contains(deviceId)) {
       return Uri.parse('http://127.0.0.1:8181/abcd=/');
     }
@@ -325,7 +330,12 @@ final class _CustomLogStreamingDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async => null;
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async => null;
 
   @override
   Future<void> stopApp({required String deviceId, String? appId}) async {}
@@ -457,8 +467,12 @@ final class _ArtifactAwareDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async =>
-      Uri.parse('http://127.0.0.1:9191/ws=/');
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async => Uri.parse('http://127.0.0.1:9191/ws=/');
 
   @override
   Future<void> stopApp({String? appId, required String deviceId}) async {}

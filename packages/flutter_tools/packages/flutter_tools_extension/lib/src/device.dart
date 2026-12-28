@@ -124,6 +124,14 @@ abstract base class DeviceService extends ToolExtensionService {
   /// RPC parameter key for the screenshot output file URI.
   static const String outputFileUriParam = 'outputFileUri';
 
+  /// RPC parameter key for the VM service port on the device that
+  /// [getVmServiceUri] should look for (`flutter attach --device-vmservice-port`).
+  static const String deviceVmServicePortParam = 'deviceVmServicePort';
+
+  /// RPC parameter key for the host port that [getVmServiceUri] should forward
+  /// to (`flutter attach --host-vmservice-port`).
+  static const String hostVmServicePortParam = 'hostVmServicePort';
+
   /// RPC response key for the VM service URI.
   static const String vmServiceUriKey = 'vmServiceUri';
 
@@ -259,13 +267,26 @@ abstract base class DeviceService extends ToolExtensionService {
     bool prebuiltApplication = false,
   });
 
-  /// Returns the VM Service URI for a running application on [deviceId].
+  /// Returns the host-side VM Service URI for a running application on
+  /// [deviceId], forwarding a host port to the device when needed.
   ///
   /// Called by the host tool after [launchApp] succeeds when
-  /// [ExtensionDebuggingOptions.debuggingEnabled] is `true`. Implementations
-  /// may await VM Service discovery from the running process before returning,
-  /// or return `null` if the process exits or VM Service discovery fails.
-  Future<Uri?> getVmServiceUri({required String deviceId});
+  /// [ExtensionDebuggingOptions.debuggingEnabled] is `true`, and by
+  /// `flutter attach` for an application that is already running. [appId]
+  /// scopes the lookup to one application; when it is `null`, implementations
+  /// should target the active application. [deviceVmServicePort] and
+  /// [hostVmServicePort] carry `--device-vmservice-port` and
+  /// `--host-vmservice-port` when the user sets them.
+  ///
+  /// Implementations may await VM Service discovery from the running process
+  /// before returning, or return `null` if the process exits or VM Service
+  /// discovery fails.
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  });
 
   /// Stops the running application and tears down any associated port
   /// forwarding for [deviceId].
@@ -499,8 +520,26 @@ abstract base class DeviceService extends ToolExtensionService {
 
   Future<Map<String, Object?>> _getVmServiceUriRpc(Map<String, Object?> params) async {
     final String deviceId = _parseNonEmptyString(params, deviceIdParam);
-    final Uri? uri = await getVmServiceUri(deviceId: deviceId);
+    final Uri? uri = await getVmServiceUri(
+      deviceId: deviceId,
+      appId: _parseOptionalNonEmptyString(params, appIdParam),
+      deviceVmServicePort: _parseOptionalPort(params, deviceVmServicePortParam),
+      hostVmServicePort: _parseOptionalPort(params, hostVmServicePortParam),
+    );
     return <String, Object?>{vmServiceUriKey: uri?.toString()};
+  }
+
+  static int? _parseOptionalPort(Map<String, Object?> params, String key) {
+    final int? value;
+    try {
+      value = params.nullableField<int>(key);
+    } on FormatException catch (e) {
+      throw RpcException.invalidParams(e.message);
+    }
+    if (value != null && (value < 0 || value > 65535)) {
+      throw RpcException.invalidParams('Parameter "$key" must be a port number, got $value.');
+    }
+    return value;
   }
 
   Future<Object?> _stopAppRpc(Map<String, Object?> params) async {

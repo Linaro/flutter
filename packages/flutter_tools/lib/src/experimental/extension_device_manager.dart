@@ -24,6 +24,7 @@ import '../build_system/targets/extension.dart';
 import '../cache.dart';
 import '../device.dart';
 import '../device_port_forwarder.dart';
+import '../device_vm_service_discovery_for_attach.dart';
 import '../emulator.dart';
 import '../project.dart';
 import '../vmservice.dart';
@@ -312,7 +313,12 @@ final class ExtensionDeviceClient extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async {
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async {
     _logger.printTrace(
       'ExtensionDeviceClient getting VM Service URI for "$deviceId" via RPC '
       '("${DeviceService.getVmServiceUriMethod}")...',
@@ -320,7 +326,12 @@ final class ExtensionDeviceClient extends DeviceService {
     try {
       final Object? rawResult = await connection.sendRequest(
         DeviceService.getVmServiceUriMethod,
-        params: <String, Object?>{DeviceService.deviceIdParam: deviceId},
+        params: <String, Object?>{
+          DeviceService.deviceIdParam: deviceId,
+          DeviceService.appIdParam: ?appId,
+          DeviceService.deviceVmServicePortParam: ?deviceVmServicePort,
+          DeviceService.hostVmServicePortParam: ?hostVmServicePort,
+        },
         // TODO(bkonyi): Support heartbeat / liveness monitoring for long-running RPCs,
         // https://github.com/flutter/flutter/issues/193955.
         timeout: null,
@@ -793,6 +804,29 @@ class ExtensionBackedDevice extends Device {
   @override
   DevicePortForwarder? get portForwarder => null;
 
+  /// `flutter attach` asks the extension for the VM Service URI
+  /// ([DeviceService.getVmServiceUri]) instead of scanning device logs: the
+  /// extension finds the running app and forwards a host port to it (RFC 510,
+  /// "Launch, Hot Reload & Attach"). Extension devices have no
+  /// [portForwarder], so a URI found in the logs would point at a device port
+  /// the host cannot reach.
+  @override
+  VMServiceDiscoveryForAttach getVMServiceDiscoveryForAttach({
+    String? appId,
+    String? fuchsiaModule,
+    int? filterDevicePort,
+    int? expectedHostPort,
+    required bool ipv6,
+    required Logger logger,
+  }) => _ExtensionVMServiceDiscoveryForAttach(
+    () => _deviceService.getVmServiceUri(
+      deviceId: id,
+      appId: appId,
+      deviceVmServicePort: filterDevicePort,
+      hostVmServicePort: expectedHostPort,
+    ),
+  );
+
   /// Resolves an [ApplicationPackage] for this device via
   /// [DeviceService.resolveApplication].
   ///
@@ -1049,7 +1083,10 @@ class ExtensionBackedDevice extends Device {
     }
 
     if (debuggingEnabled) {
-      final Uri? vmServiceUri = await _deviceService.getVmServiceUri(deviceId: id);
+      final Uri? vmServiceUri = await _deviceService.getVmServiceUri(
+        deviceId: id,
+        appId: package.id,
+      );
       if (vmServiceUri == null) {
         logger.printError('Error waiting for a debug connection.');
         return LaunchResult.failed();
@@ -1217,6 +1254,23 @@ class ExtensionBackedDevice extends Device {
       );
       logger.printTrace('$stack');
       return false;
+    }
+  }
+}
+
+/// [VMServiceDiscoveryForAttach] for extension devices: one
+/// [DeviceService.getVmServiceUri] request, which finds the running app and
+/// forwards a host port to it.
+class _ExtensionVMServiceDiscoveryForAttach extends VMServiceDiscoveryForAttach {
+  _ExtensionVMServiceDiscoveryForAttach(this._getVmServiceUri);
+
+  final Future<Uri?> Function() _getVmServiceUri;
+
+  @override
+  Stream<Uri> get uris async* {
+    final Uri? uri = await _getVmServiceUri();
+    if (uri != null) {
+      yield uri;
     }
   }
 }

@@ -130,7 +130,12 @@ final class _StreamingTestDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async => vmServiceUri;
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async => vmServiceUri;
 
   @override
   Future<void> stopApp({required String deviceId, String? appId}) async {
@@ -228,7 +233,12 @@ final class _TestDeviceService extends DeviceService {
   }) async {}
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async => null;
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async => null;
 
   @override
   Future<void> stopApp({required String deviceId, String? appId}) async {}
@@ -2831,7 +2841,12 @@ final class _DomainErrorDeviceService extends DeviceService {
   }
 
   @override
-  Future<Uri?> getVmServiceUri({required String deviceId}) async => null;
+  Future<Uri?> getVmServiceUri({
+    required String deviceId,
+    String? appId,
+    int? deviceVmServicePort,
+    int? hostVmServicePort,
+  }) async => null;
 
   @override
   Future<void> stopApp({required String deviceId, String? appId}) async {
