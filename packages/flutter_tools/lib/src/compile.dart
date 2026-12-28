@@ -1057,9 +1057,13 @@ class DefaultResidentCompiler implements ResidentCompiler {
 
     unawaited(
       _server?.exitCode.then((int code) {
-        // The frontend server exits with a 253 error code when we shutdown due to a signal.
-        // Don't treat this as an error if we're in the middle of the shutdown sequence.
-        if (code != 0 && !_shutdownHooks.isShuttingDown) {
+        // The frontend server exits with a 253 error code when we shutdown due to a signal,
+        // or with the negative signal number if the signal reaches it directly. Don't treat
+        // that as an error: Ctrl+C in a terminal interrupts the frontend server too, before
+        // the shutdown sequence starts. Exiting here would leave the app running, because
+        // the signal handler is still stopping it.
+        const signalExitCodes = <int>{253, -2 /* SIGINT */, -15 /* SIGTERM */};
+        if (code != 0 && !signalExitCodes.contains(code) && !_shutdownHooks.isShuttingDown) {
           throwToolExit('The Dart compiler exited unexpectedly.');
         }
       }),
