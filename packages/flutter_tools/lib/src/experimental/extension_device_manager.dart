@@ -19,15 +19,18 @@ import '../base/common.dart';
 import '../base/config.dart';
 import '../base/file_system.dart';
 import '../base/logger.dart';
+import '../base/net.dart';
 import '../build_info.dart';
 import '../build_system/targets/extension.dart';
 import '../cache.dart';
+import '../compile.dart';
 import '../device.dart';
 import '../device_port_forwarder.dart';
 import '../device_vm_service_discovery_for_attach.dart';
 import '../emulator.dart';
 import '../flutter_plugins.dart';
 import '../project.dart';
+import '../resident_runner.dart';
 import '../vmservice.dart';
 import 'extension_artifact_manager.dart';
 import 'extension_build_manager.dart';
@@ -804,6 +807,54 @@ class ExtensionBackedDevice extends Device {
 
   @override
   DevicePortForwarder? get portForwarder => null;
+
+  /// The plugin platform key of this device's build target (for example
+  /// `ohos`), known once [createFlutterDevice] has run.
+  String? get pluginPlatformKey => _pluginPlatformKey;
+  String? _pluginPlatformKey;
+
+  /// Compiles hot reloads and hot restarts with the same
+  /// `FLUTTER_CUSTOM_PLATFORM` define as the first build.
+  ///
+  /// `flutter assemble` adds the define from the build target's
+  /// `pluginPlatformKey`. The resident compiler gets its options from
+  /// [buildInfo] instead, so without this a hot restart registers the plugins
+  /// of the built-in platform (for example Linux).
+  @override
+  Future<FlutterDevice> createFlutterDevice({
+    required BuildInfo buildInfo,
+    required FlutterDeviceFactoryContext context,
+    required FlutterProject flutterProject,
+    DebuggingOptions? debuggingOptions,
+    Map<String, Object?> platformArgs = const <String, Object?>{},
+    ResidentCompilerFactory residentCompilerFactory = const ResidentCompilerFactory(),
+    TargetModel? targetModelOverride,
+    UrlTunneller? urlTunneller,
+    String? userIdentifier,
+  }) async {
+    final String? key = _pluginPlatformKey = (await _buildManager.getBuildTargets())
+        .where((ExtensionBuildTarget target) => target.name == _targetDevice.buildTarget)
+        .firstOrNull
+        ?.pluginPlatformKey;
+    return super.createFlutterDevice(
+      buildInfo: key == null
+          ? buildInfo
+          : buildInfo.copyWith(
+              extraFrontEndOptions: <String>[
+                ...buildInfo.extraFrontEndOptions,
+                '-D$kFlutterCustomPlatformDartDefine=$key',
+              ],
+            ),
+      context: context,
+      flutterProject: flutterProject,
+      debuggingOptions: debuggingOptions,
+      platformArgs: platformArgs,
+      residentCompilerFactory: residentCompilerFactory,
+      targetModelOverride: targetModelOverride,
+      urlTunneller: urlTunneller,
+      userIdentifier: userIdentifier,
+    );
+  }
 
   /// `flutter attach` asks the extension for the VM Service URI
   /// ([DeviceService.getVmServiceUri]) instead of scanning device logs: the

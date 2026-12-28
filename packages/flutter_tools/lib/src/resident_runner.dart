@@ -736,7 +736,11 @@ class FlutterDevice {
 
   /// Returns the extra front-end compiler options used to compute the cached
   /// initial dill path for [buildInfo].
-  List<String> extraFrontEndOptionsForCache(BuildInfo buildInfo) => buildInfo.extraFrontEndOptions;
+  ///
+  /// Uses this device's own build info, which [Device.createFlutterDevice] may
+  /// have extended, because that is what [generator] was created with.
+  List<String> extraFrontEndOptionsForCache(BuildInfo buildInfo) =>
+      this.buildInfo.extraFrontEndOptions;
 
   /// Invokes the Flutter service extension [method] with [params] on the first
   /// available Flutter view for this device.
@@ -1305,6 +1309,14 @@ abstract class ResidentRunner extends ResidentHandlers {
       // Needed for Dart plugin registry generation.
       kTargetFile: mainPath,
       kBuildMode: debuggingOptions.buildInfo.mode.cliName,
+      // Keeps the custom platform's branch in the registrant that a hot
+      // restart regenerates.
+      kExtensionPluginPlatformKey: ?flutterDevices
+          .map((FlutterDevice device) => device.device)
+          .whereType<ExtensionBackedDevice>()
+          .map((ExtensionBackedDevice device) => device.pluginPlatformKey)
+          .nonNulls
+          .firstOrNull,
     },
   );
 
