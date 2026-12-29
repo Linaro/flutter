@@ -5,6 +5,11 @@
 #include "flutter/shell/platform/ohos_next/ohos_engine.h"
 
 #include <dlfcn.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <fstream>
+#include <string_view>
 
 #include "flutter/shell/platform/ohos_next/ohos_assets.h"
 #include "flutter/shell/platform/ohos_next/ohos_logging.h"
@@ -24,6 +29,28 @@ std::string EngineLibrarySearchSwitch() {
   }
   return std::string("--aot-shared-library-name=") + info.dli_fname;
 }
+
+#if !FLUTTER_RELEASE
+// Saves the address of the VM service, as "<process ID> <URL>", in the app's
+// cache folder. `flutter attach` reads it there. The address is in the log
+// too, but a phone's log is small and can lose the line within minutes.
+void SaveVmServiceAddress(std::string_view message) {
+  constexpr std::string_view kPrefix = "The Dart VM service is listening on ";
+  constexpr char kFile[] = "/data/storage/el2/base/cache/flutter_vm_service";
+  constexpr char kNewFile[] =
+      "/data/storage/el2/base/cache/flutter_vm_service.new";
+  if (!message.starts_with(kPrefix)) {
+    return;
+  }
+  std::ofstream file(kNewFile);
+  file << getpid() << ' ' << message.substr(kPrefix.size()) << '\n';
+  file.close();
+  // Renamed, so that nobody reads half a file.
+  if (file.fail() || std::rename(kNewFile, kFile) != 0) {
+    OHOS_LOG_WARN("Could not save the VM service address in %{public}s", kFile);
+  }
+}
+#endif  // !FLUTTER_RELEASE
 
 const uint8_t* FindSnapshotSymbol(void* library, const char* name) {
   void* symbol = dlsym(library, name);
@@ -129,6 +156,11 @@ bool OhosEngine::Start() {
     OH_LOG_Print(LOG_APP, LOG_INFO, LOG_DOMAIN, "FlutterEngine",
                  "%{public}s %{public}s", tag != nullptr ? tag : "flutter",
                  message != nullptr ? message : "");
+#if !FLUTTER_RELEASE
+    if (message != nullptr) {
+      SaveVmServiceAddress(message);
+    }
+#endif  // !FLUTTER_RELEASE
   };
 
   FlutterEngineResult result = FlutterEngineInitialize(

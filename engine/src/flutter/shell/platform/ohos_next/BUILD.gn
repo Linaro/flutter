@@ -103,6 +103,9 @@ shared_library("flutter_shell_native") {
     "vulkan",
   ]
 
+  # For FLUTTER_RELEASE.
+  configs += [ "//flutter/common:flutter_config" ]
+
   public_configs = [ "//flutter:config" ]
 }
 
