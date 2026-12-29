@@ -244,10 +244,6 @@ class Plugin {
       WindowsPlugin.kConfigKey,
       (YamlMap yaml) => WindowsPlugin.parseFromYaml(name, yaml),
     );
-    parsePlatform(
-      OhosPlugin.kConfigKey,
-      (YamlMap yaml) => OhosPlugin.parseFromYaml(name, yaml, pluginPath: path),
-    );
 
     final Object? implementsValue = pluginYaml['implements'];
     var implementsPackage = '';

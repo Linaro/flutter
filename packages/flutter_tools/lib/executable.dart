@@ -54,7 +54,6 @@ import 'src/context/tool_context.dart';
 import 'src/context/tool_dependencies.dart';
 import 'src/device.dart';
 import 'src/features.dart';
-import 'src/globals.dart' as globals;
 // Files in `isolated` are intentionally excluded from google3 tooling.
 import 'src/isolated/build_targets.dart';
 import 'src/isolated/mustache_template.dart';
@@ -208,7 +207,6 @@ Future<void> main(List<String> args) async {
           ),
     ),
   );
-  globals.initGlobals(toolDependencies);
 
   await runner.run(
     args,

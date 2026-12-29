@@ -145,7 +145,7 @@ class BuildBundleCommand extends BuildSubCommand<BuildBundleCommandContext> {
         if (!featureFlags.isLinuxEnabled) {
           throwToolExit('Linux is not a supported target platform.');
         }
-      case .android || .fuchsia || .ios || .ohos || .tester || .web:
+      case .android || .fuchsia || .ios || .tester || .web:
         break;
       case .unsupported:
         TargetPlatform.throwUnsupportedTarget();
