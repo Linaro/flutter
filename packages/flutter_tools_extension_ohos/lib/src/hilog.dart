@@ -4,40 +4,6 @@
 ///     (date and time)    (pid) (tid) (level) (domain/process/tag)          (text)
 library;
 
-/// The engine's line that says where an app's VM service listens.
-final class VmServiceLine {
-  const VmServiceLine({
-    required this.pid,
-    required this.port,
-    required this.path,
-  });
-
-  static final RegExp _pattern = RegExp(
-    r'^\S+\s+\S+\s+(\d+)\s.*'
-    r'Dart VM service is listening on http://127\.0\.0\.1:(\d+)/(\S*)',
-  );
-
-  /// Returns null if [line] is another line.
-  static VmServiceLine? tryParse(String line) =>
-      switch (_pattern.firstMatch(line.trim())) {
-        final RegExpMatch match => VmServiceLine(
-          pid: match.group(1)!,
-          port: int.parse(match.group(2)!),
-          path: match.group(3)!,
-        ),
-        null => null,
-      };
-
-  /// The app's process ID.
-  final String pid;
-
-  /// The port on the device.
-  final int port;
-
-  /// The secret part of the URL, for example `ue2LGAUFdYk=/`.
-  final String path;
-}
-
 /// Tags of the app's output (`FlutterEngine`), and of the embedder's and the
 /// engine's own messages.
 final RegExp _flutterTag = RegExp(

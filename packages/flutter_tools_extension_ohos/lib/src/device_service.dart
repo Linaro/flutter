@@ -10,6 +10,7 @@ import 'bundle.dart';
 import 'environment.dart';
 import 'hdc.dart';
 import 'hilog.dart';
+import 'vm_service.dart';
 
 /// The devices that `hdc` sees, and the apps on them.
 final class OhosDeviceService extends DeviceService {
@@ -312,8 +313,10 @@ final class OhosDeviceService extends DeviceService {
   /// The app is the one that [launchApp] started, else [appId], else (a plain
   /// `flutter attach`) the newest app that is still running.
   ///
-  /// The address is only in the device's log, and a busy device loses lines. An
-  /// app that [launchApp] started is then started once more.
+  /// The app's engine saves the address in a file. Only a debug app's files can
+  /// be read, so the device's log is the second choice. A phone's log is small
+  /// and loses lines, and an app that [launchApp] started is then started once
+  /// more.
   @override
   Future<Uri?> getVmServiceUri({
     required String deviceId,
@@ -322,26 +325,40 @@ final class OhosDeviceService extends DeviceService {
     int? hostVmServicePort,
   }) async {
     final Stopwatch waited = Stopwatch()..start();
+    bool isWanted(VmServiceAddress address) =>
+        deviceVmServicePort == null || deviceVmServicePort == address.port;
+    Future<Uri> connect(VmServiceAddress address) async {
+      _attached[deviceId] = appId ?? await _nameOf(deviceId, address.pid);
+      final int port = await _forward(
+        deviceId,
+        address.port,
+        hostVmServicePort ?? _hostPorts[deviceId],
+      );
+      return Uri.parse('http://127.0.0.1:$port/${address.path}');
+    }
+
     bool lostLines = false;
     bool restarted = false;
     do {
+      final _RunningApp? running = _running[deviceId];
+      await for (final VmServiceAddress address in _savedAddresses(
+        deviceId,
+        running?.bundleName ?? appId,
+      )) {
+        if (isWanted(address)) {
+          return connect(address);
+        }
+      }
       final List<String> lines = await _logLines(deviceId, appId);
-      for (final String text in lines.reversed) {
-        final VmServiceLine? line = VmServiceLine.tryParse(text);
-        if (line != null &&
-            (deviceVmServicePort == null || deviceVmServicePort == line.port) &&
-            await _isAlive(deviceId, line.pid)) {
-          _attached[deviceId] = appId ?? await _nameOf(deviceId, line.pid);
-          final int port = await _forward(
-            deviceId,
-            line.port,
-            hostVmServicePort ?? _hostPorts[deviceId],
-          );
-          return Uri.parse('http://127.0.0.1:$port/${line.path}');
+      for (final String line in lines.reversed) {
+        final VmServiceAddress? address = VmServiceAddress.fromLog(line);
+        if (address != null &&
+            isWanted(address) &&
+            await _isAlive(deviceId, address.pid)) {
+          return connect(address);
         }
       }
       lostLines = lines.any(reportsLostLines);
-      final _RunningApp? running = _running[deviceId];
       if (running != null && !await _isAlive(deviceId, running.pid)) {
         throw _stoppedAtStart(running.bundleName);
       }
@@ -365,6 +382,31 @@ final class OhosDeviceService extends DeviceService {
       'No VM service from ${appId ?? 'any running app'} within '
       '${vmServiceTimeout.inSeconds} s. $hint',
     );
+  }
+
+  /// The saved addresses of [bundleName], or without one of all running apps,
+  /// the newest first.
+  Stream<VmServiceAddress> _savedAddresses(
+    String deviceId,
+    String? bundleName,
+  ) async* {
+    final List<String> apps = bundleName == null
+        ? listeningApps(await _shell(deviceId, listeningAppsCommand))
+        : <String>[bundleName];
+    for (final String app in apps) {
+      final VmServiceAddress? address = VmServiceAddress.fromFile(
+        await _command(<String>[
+          'shell',
+          '-b',
+          app,
+          'cat ${VmServiceAddress.file}',
+        ], deviceId),
+      );
+      // The file can be from an older run.
+      if (address != null && await _nameOf(deviceId, address.pid) == app) {
+        yield address;
+      }
+    }
   }
 
   /// The log lines that can have the VM service's address: all of the app's,

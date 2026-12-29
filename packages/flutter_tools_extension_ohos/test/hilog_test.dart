@@ -2,29 +2,6 @@ import 'package:flutter_tools_extension_ohos/src/hilog.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('VmServiceLine', () {
-    test('reads the process, port and path of a real line', () {
-      final VmServiceLine line = VmServiceLine.tryParse(
-        '12-25 20:03:39.093 41679 41702 I A00F1E/com.example.app/FlutterEngine: '
-        'flutter The Dart VM service is listening on '
-        'http://127.0.0.1:40721/ue2LGAUFdYk=/',
-      )!;
-      expect(line.pid, '41679');
-      expect(line.port, 40721);
-      expect(line.path, 'ue2LGAUFdYk=/');
-    });
-
-    test('ignores other lines', () {
-      expect(VmServiceLine.tryParse(''), isNull);
-      expect(
-        VmServiceLine.tryParse(
-          '12-25 20:03:39.093 1 1 I A00F1E/app/FlutterEngine: hello',
-        ),
-        isNull,
-      );
-    });
-  });
-
   test('isFlutterLine keeps the app and the engine, not the system', () {
     String line(String tag) => '12-25 20:03:39.093 1 1 I A00F1E/app/$tag: text';
     expect(isFlutterLine(line('FlutterEngine')), isTrue);

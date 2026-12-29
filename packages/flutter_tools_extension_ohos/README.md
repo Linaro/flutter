@@ -57,6 +57,7 @@ The branch is based on `ohos-work-tool`, which is on Flutter main of 28 December
 |---|---|---|
 | Engine | load the combined AOT snapshot, and pass the AOT library to the engine | Release apps don't start |
 | Engine | build the VM service snapshot | A profile engine doesn't configure |
+| Engine | save the VM service's address in the app's cache folder, not in release builds | `flutter attach` only finds an app until the device's log drops the address, often after a minute or two |
 | Framework | map Dart's `ohos` to `TargetPlatform.android` | Debug apps fail at start |
 | `flutter_tools` | remove the built-in OHOS support | OHOS support twice, in the tool and in the extension |
 | `flutter_tools` | Google's draft for plugins, [flutter#197624](https://github.com/flutter/flutter/pull/197624) | No plugins with an extension |
@@ -71,6 +72,7 @@ The branch is based on `ohos-work-tool`, which is on Flutter main of 28 December
 | File in `lib/src` | |
 |---|---|
 | `device_service.dart` | devices, install, start, stop, logs, screenshots |
+| `vm_service.dart` | finds a running app for hot reload and `flutter attach` |
 | `build_service.dart` | the `hap` build target |
 | `hap_builder.dart` | the steps of a build |
 | `host_project.dart` | the app's `ohos/` project, and what a build changes in it |

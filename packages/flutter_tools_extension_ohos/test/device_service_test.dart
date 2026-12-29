@@ -6,6 +6,7 @@ import 'package:flutter_tools_extension/testing.dart';
 import 'package:flutter_tools_extension_ohos/src/bundle.dart';
 import 'package:flutter_tools_extension_ohos/src/device_service.dart';
 import 'package:flutter_tools_extension_ohos/src/environment.dart';
+import 'package:flutter_tools_extension_ohos/src/vm_service.dart';
 import 'package:test/test.dart';
 
 import 'fakes.dart';
@@ -324,6 +325,69 @@ void main() {
         deviceVmServicePort: 1001,
       );
       expect(hdc.commands.last, endsWith('tcp:1001'));
+    });
+
+    const String readFile = 'cat ${VmServiceAddress.file}';
+
+    test('takes the saved address before the log', () async {
+      final (OhosDeviceService service, FakeHdc hdc, _) = create(
+        <String, Object>{
+          '-t phone shell -b $_app $readFile':
+              '7 http://127.0.0.1:40721/secret=/',
+          '-t phone shell ps -p 7 ': _app,
+          '-t phone fport': 'Forwardport result:OK',
+        },
+      );
+      final Uri? uri = await service.getVmServiceUri(
+        deviceId: 'phone',
+        appId: _app,
+        hostVmServicePort: 5000,
+      );
+      expect('$uri', 'http://127.0.0.1:5000/secret=/');
+      expect(hdc.commands.last, '-t phone fport tcp:5000 tcp:40721');
+      expect(hdc.commands.join(), isNot(contains('hilog')));
+    });
+
+    test('without an app, takes the saved address of the newest one', () async {
+      const String older = 'com.example.older';
+      final (OhosDeviceService service, FakeHdc hdc, _) = create(
+        <String, Object>{
+          '-t phone shell cat /proc/net/tcp':
+              '0: 0100007F:0001 0:0 0A 0:0 0:0 0 20020215 0\n'
+              '1: 0100007F:0002 0:0 0A 0:0 0:0 0 20020216 0\n'
+              '20020216 $_app\n'
+              '20020215 $older\n',
+          '-t phone shell -b $_app $readFile': '7 http://127.0.0.1:1002/x=/',
+          '-t phone shell -b $older $readFile': '6 http://127.0.0.1:1001/x=/',
+          '-t phone shell ps -p 7 ': _app,
+          '-t phone shell ps -p 6 ': older,
+          '-t phone fport': 'Forwardport result:OK',
+        },
+      );
+      await service.getVmServiceUri(deviceId: 'phone');
+      expect(hdc.commands.last, endsWith('tcp:1002'));
+      await service.getVmServiceUri(
+        deviceId: 'phone',
+        deviceVmServicePort: 1001,
+      );
+      expect(hdc.commands.last, endsWith('tcp:1001'));
+    });
+
+    test("ignores an older run's address, also if its ID is taken", () async {
+      for (final String process in <String>['', 'com.example.other']) {
+        final (OhosDeviceService service, FakeHdc hdc, _) = create(
+          <String, Object>{
+            '-t phone shell -b $_app $readFile': '7 http://127.0.0.1:1001/x=/',
+            '-t phone shell ps -p 7 ': process,
+            '-t phone shell pidof $_app': '8',
+            '-t phone shell hilog -x -P 8': line(8, 1002),
+            '-t phone shell test -d /proc/8 ': 'alive',
+            '-t phone fport': 'Forwardport result:OK',
+          },
+        );
+        await service.getVmServiceUri(deviceId: 'phone', appId: _app);
+        expect(hdc.commands.last, endsWith('tcp:1002'));
+      }
     });
 
     // Seen on a phone just after an install.
